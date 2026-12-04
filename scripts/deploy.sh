@@ -2,7 +2,12 @@
 # ==============================================================================
 # ShipSprint Production Deployment Script for AWS EC2
 # ==============================================================================
-# Automated zero-downtime container update, health verification, and rollback.
+# Pinned-image deployment with health verification and automatic rollback.
+#
+# Every run deploys the image built for the exact commit being deployed
+# (`ghcr.io/...:sha-<full-sha>`), records the image currently running, and
+# restores it if the new container fails its health check. There is a brief
+# restart while containers are replaced; this is not blue-green/zero-downtime.
 #
 # Usage:
 #   ./scripts/deploy.sh
@@ -10,6 +15,8 @@
 #
 # Environment variables:
 #   DEPLOY_DIR   - Target directory on EC2 (default: current directory or ~/shipsprint)
+#   TARGET_SHA   - Commit to deploy; its image must be sha-<TARGET_SHA> (default: origin/main)
+#   IMAGE_TAG    - Image tag to deploy (default: sha-<full git sha>)
 #   FORCE_CLEAN  - If "true", rebuilds Docker images with --no-cache
 #   MAX_WAIT_SEC - Maximum seconds to wait for containers to become healthy (default: 120)
 # ==============================================================================
@@ -123,15 +130,127 @@ log_success "Production .env verified with all required environment keys."
 # 4. Safe Git Synchronization
 # ------------------------------------------------------------------------------
 if [ -d .git ]; then
-  log_info "Synchronizing git workspace to latest origin/main..."
+  log_info "Synchronizing git workspace to the deployed commit..."
   PREV_COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
   git fetch origin main --quiet
-  git reset --hard origin/main --quiet
+
+  # CI passes the exact commit whose image it built. Falling back to
+  # origin/main is only for a manual run: using it under CI would race a later
+  # push and try to pull an image that does not exist for that commit.
+  DEPLOY_REF="${TARGET_SHA:-origin/main}"
+  if ! git rev-parse --verify --quiet "${DEPLOY_REF}^{commit}" >/dev/null; then
+    log_error "Commit ${DEPLOY_REF} is not present in this checkout."
+    exit 1
+  fi
+
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    log_error "Deploy checkout has local tracked changes; refusing to discard them."
+    log_error "Commit, stash, or reset them on the server, then redeploy."
+    exit 1
+  fi
+
+  git checkout --quiet --force "$DEPLOY_REF"
   NEW_COMMIT=$(git rev-parse --short HEAD)
   COMMIT_MSG=$(git log -1 --pretty=format:'%s (%cr) <%an>')
   log_info "Active commit: $PREV_COMMIT -> $NEW_COMMIT"
   log_info "Commit details: $COMMIT_MSG"
 fi
+
+# ------------------------------------------------------------------------------
+# 4b. Pinned image tag + rollback target
+# ------------------------------------------------------------------------------
+APP_IMAGE_REPO="ghcr.io/jatinchaurasiya/shipsprint"
+
+if [ -z "${IMAGE_TAG:-}" ]; then
+  if [ -d .git ]; then
+    # Full SHA: matches the `type=sha,format=long` tag built by deploy.yml and
+    # cannot collide the way an ambiguous short SHA can.
+    IMAGE_TAG="sha-$(git rev-parse HEAD)"
+  else
+    log_error "No git checkout and no IMAGE_TAG supplied; refusing to deploy mutable :latest."
+    exit 1
+  fi
+fi
+export IMAGE_TAG
+log_info "Deploying pinned image: ${APP_IMAGE_REPO}:${IMAGE_TAG}"
+
+# Capture the image the healthy container is currently running. This is the
+# rollback target if the new image fails its health check.
+PREV_APP_CID="$($COMPOSE_CMD ps -q app 2>/dev/null || true)"
+PREV_APP_IMAGE_ID=""
+PREV_APP_IMAGE_NAME=""
+if [ -n "$PREV_APP_CID" ]; then
+  PREV_APP_IMAGE_ID="$(docker inspect --format='{{.Image}}' "$PREV_APP_CID" 2>/dev/null || true)"
+  PREV_APP_IMAGE_NAME="$(docker inspect --format='{{.Config.Image}}' "$PREV_APP_CID" 2>/dev/null || true)"
+fi
+if [ -n "$PREV_APP_IMAGE_ID" ]; then
+  log_info "Current app image: ${PREV_APP_IMAGE_NAME:-unknown} (${PREV_APP_IMAGE_ID:0:19}...)"
+else
+  log_warn "No running app container found; automatic rollback is unavailable for this deploy."
+fi
+
+MAX_WAIT_SEC="${MAX_WAIT_SEC:-120}"
+POLL_INTERVAL=4
+
+wait_for_app_health() {
+  local elapsed=0
+  local cid status health
+  while [ "$elapsed" -lt "$MAX_WAIT_SEC" ]; do
+    cid="$($COMPOSE_CMD ps -q app 2>/dev/null || true)"
+
+    if [ -n "$cid" ]; then
+      status="$(docker inspect --format='{{.State.Status}}' "$cid" 2>/dev/null || echo unknown)"
+      health="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" 2>/dev/null || echo none)"
+
+      if [ "$status" = "exited" ] || [ "$status" = "dead" ]; then
+        log_error "App container terminated prematurely with status: $status"
+        return 1
+      fi
+
+      # Probe /api/health directly inside the container.
+      if $COMPOSE_CMD exec -T app node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null; then
+        log_success "App health check endpoint (/api/health) responded HTTP 200 OK!"
+        return 0
+      fi
+
+      log_info "Service 'app' warming up (status: $status, health: $health, elapsed: ${elapsed}s)..."
+    else
+      log_info "Awaiting service 'app' container initialization (elapsed: ${elapsed}s)..."
+    fi
+
+    sleep "$POLL_INTERVAL"
+    elapsed=$((elapsed + POLL_INTERVAL))
+  done
+
+  log_error "Deployment timed out after ${MAX_WAIT_SEC}s! Service 'app' failed to become healthy."
+  return 1
+}
+
+rollback_app() {
+  if [ -z "$PREV_APP_IMAGE_ID" ]; then
+    log_error "No previous app image is available to roll back to."
+    return 1
+  fi
+
+  log_warn "Rolling back app to the previously running image (${PREV_APP_IMAGE_ID:0:19}...)..."
+  if ! docker tag "$PREV_APP_IMAGE_ID" "${APP_IMAGE_REPO}:rollback"; then
+    log_error "Could not tag the previous image for rollback."
+    return 1
+  fi
+
+  if ! IMAGE_TAG=rollback $COMPOSE_CMD up -d --no-deps --force-recreate app; then
+    log_error "docker compose up failed while rolling back."
+    return 1
+  fi
+
+  if wait_for_app_health; then
+    log_success "Rollback restored a healthy app container."
+    return 0
+  fi
+
+  log_error "Rollback container did not become healthy."
+  return 1
+}
 
 # ------------------------------------------------------------------------------
 # 5. Production Image Pull & Instant Container Launch
@@ -159,6 +278,7 @@ if [ "$PULL_SUCCESS" = "true" ]; then
     $COMPOSE_CMD ps || true
     log_error "=== App Logs ==="
     $COMPOSE_CMD logs --tail=100 app || true
+    rollback_app || true
     exit 1
   fi
 else
@@ -174,58 +294,29 @@ else
     $COMPOSE_CMD ps || true
     log_error "=== App Logs ==="
     $COMPOSE_CMD logs --tail=100 app || true
+    rollback_app || true
     exit 1
   fi
 fi
 
 # ------------------------------------------------------------------------------
-# 6. Active Health Verification Loop
+# 6. Active Health Verification + Automatic Rollback
 # ------------------------------------------------------------------------------
-MAX_WAIT_SEC="${MAX_WAIT_SEC:-120}"
-POLL_INTERVAL=4
-ELAPSED=0
-APP_HEALTHY=false
-
 log_info "Waiting for application and services to reach healthy status (timeout: ${MAX_WAIT_SEC}s)..."
 
-while [ "$ELAPSED" -lt "$MAX_WAIT_SEC" ]; do
-  APP_CID=$($COMPOSE_CMD ps -q app 2>/dev/null || true)
-
-  if [ -n "$APP_CID" ]; then
-    APP_STATUS=$(docker inspect --format='{{.State.Status}}' "$APP_CID" 2>/dev/null || echo "unknown")
-    APP_HEALTH=$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$APP_CID" 2>/dev/null || echo "none")
-
-    if [ "$APP_STATUS" = "exited" ] || [ "$APP_STATUS" = "dead" ]; then
-      log_error "App container terminated prematurely with status: $APP_STATUS"
-      log_error "=== App Crash Logs ==="
-      $COMPOSE_CMD logs --tail=100 app || true
-      exit 1
-    fi
-
-    # Probe /api/health directly inside the container
-    if $COMPOSE_CMD exec -T app node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null; then
-      log_success "App health check endpoint (/api/health) responded HTTP 200 OK!"
-      APP_HEALTHY=true
-      break
-    fi
-
-    log_info "Service 'app' warming up (status: $APP_STATUS, health: $APP_HEALTH, elapsed: ${ELAPSED}s)..."
-  else
-    log_info "Awaiting service 'app' container initialization (elapsed: ${ELAPSED}s)..."
-  fi
-
-  sleep "$POLL_INTERVAL"
-  ELAPSED=$((ELAPSED + POLL_INTERVAL))
-done
-
-if [ "$APP_HEALTHY" != "true" ]; then
-  log_error "Deployment timed out after ${MAX_WAIT_SEC}s! Service 'app' failed to become healthy."
+if ! wait_for_app_health; then
   log_error "=== App Logs ==="
   $COMPOSE_CMD logs --tail=100 app || true
   log_error "=== Redis Logs ==="
   $COMPOSE_CMD logs --tail=50 redis || true
   log_error "=== Caddy Logs ==="
   $COMPOSE_CMD logs --tail=50 caddy || true
+
+  if rollback_app; then
+    log_warn "Deployment failed; the previously running image was restored. Fix the cause and redeploy."
+  else
+    log_error "Deployment failed AND automatic rollback failed. Manual intervention required."
+  fi
   exit 1
 fi
 

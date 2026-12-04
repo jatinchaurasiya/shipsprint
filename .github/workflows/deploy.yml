@@ -10,11 +10,6 @@ on:
         required: false
         type: boolean
         default: false
-      skip_tests:
-        description: "Skip test gate (emergency hotfix only)"
-        required: false
-        type: boolean
-        default: false
 
 # Deployments to EC2 must never run concurrently or be interrupted mid-flight.
 concurrency:
@@ -29,7 +24,6 @@ jobs:
     name: Test, Lint, Build & Security Gate
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: ${{ !inputs.skip_tests }}
 
     steps:
       - name: Checkout repository
@@ -81,7 +75,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: [verify]
-    if: always() && (needs.verify.result == 'success' || inputs.skip_tests == true)
     permissions:
       contents: read
       packages: write
@@ -148,9 +141,11 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
+          # Full commit SHA only: scripts/deploy.sh derives
+          # `sha-$(git rev-parse HEAD)` on the server, and an immutable tag is
+          # what makes rollback deterministic. No mutable `latest`.
           tags: |
-            type=raw,value=latest
-            type=sha,format=short
+            type=sha,format=long
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
@@ -240,9 +235,19 @@ jobs:
             fi
 
             cd "$TARGET_DIR"
-            echo "=== [CI/CD] Fetching latest commit from origin/main ==="
+            echo "=== [CI/CD] Checking out the commit this image was built from ==="
+            # The image tag is sha-<this exact commit>. Checking out origin/main
+            # here would race a later push and deploy code whose image was never
+            # built (or, worse, a different commit than the one that passed CI).
+            # This checkout also makes the NEW deploy.sh the one that runs; the
+            # previous revision did not know about IMAGE_TAG/TARGET_SHA.
+            export TARGET_SHA="${{ github.sha }}"
             git fetch origin main --quiet
-            git reset --hard origin/main --quiet
+            if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+              echo "[ERROR] Deploy checkout has local tracked changes; refusing to discard them."
+              exit 1
+            fi
+            git checkout --quiet --force "$TARGET_SHA"
             chmod +x scripts/deploy.sh
 
             export FORCE_CLEAN="${{ inputs.force_clean || 'false' }}"

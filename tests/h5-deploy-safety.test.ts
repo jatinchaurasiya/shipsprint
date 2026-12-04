@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+/**
+ * H5 regression guard — deployment safety.
+ *
+ * The audit found four ways production could be left broken:
+ *   1. no rollback when the new container failed its health check,
+ *   2. a mutable `:latest` tag that made "what is running?" unknowable,
+ *   3. a `skip_tests` dispatch input that shipped with zero gates,
+ *   4. `typescript.ignoreBuildErrors` that let any out-of-band build ship
+ *      type-broken code.
+ *
+ * These are file-shape assertions on purpose: the failure mode is someone
+ * re-adding the escape hatch, and no unit-level behaviour would catch that.
+ */
+
+const ROOT = process.cwd();
+const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
+
+describe("H5 — no test-gate bypass", () => {
+  const workflow = read(".github/workflows/deploy.yml");
+
+  it("does not expose a skip_tests input", () => {
+    expect(workflow).not.toMatch(/skip_tests/);
+  });
+
+  it("build-and-push depends on a successful verify job", () => {
+    expect(workflow).toMatch(/build-and-push:[\s\S]*?needs: \[verify\]/);
+  });
+
+  it("never lets build-and-push run after a failed verify", () => {
+    expect(workflow).not.toMatch(/needs\.verify\.result/);
+    expect(workflow).not.toMatch(/always\(\)\s*&&\s*\(?needs\.verify/);
+  });
+});
+
+describe("H5 — immutable image tags", () => {
+  const workflow = read(".github/workflows/deploy.yml");
+  const compose = read("docker-compose.yml");
+  const script = read("scripts/deploy.sh");
+
+  it("pushes the full commit SHA, not a short SHA or latest", () => {
+    expect(workflow).toMatch(/type=sha,format=long/);
+    expect(workflow).not.toMatch(/type=sha,format=short/);
+    expect(workflow).not.toMatch(/type=raw,value=latest/);
+  });
+
+  it("compose accepts the pinned tag and only falls back to latest locally", () => {
+    expect(compose).toMatch(
+      /image:\s*ghcr\.io\/jatinchaurasiya\/shipsprint:\$\{IMAGE_TAG:-latest\}/,
+    );
+  });
+
+  it("derives the same full SHA tag the workflow pushes", () => {
+    expect(script).toMatch(/IMAGE_TAG="sha-\$\(git rev-parse HEAD\)"/);
+    expect(script).toMatch(/export IMAGE_TAG/);
+    expect(script).not.toMatch(/IMAGE_TAG="latest"/);
+  });
+
+  it("pulls after exporting the pinned tag", () => {
+    const exported = script.indexOf("export IMAGE_TAG");
+    const pulled = script.indexOf("pull app redis");
+    expect(exported).toBeGreaterThanOrEqual(0);
+    expect(pulled).toBeGreaterThan(exported);
+  });
+
+  it("checks out the exact commit the image was built from", () => {
+    expect(workflow).toMatch(
+      /export TARGET_SHA="\$\{\{\s*github\.sha\s*\}\}"/,
+    );
+    expect(script).toMatch(/DEPLOY_REF="\$\{TARGET_SHA:-origin\/main\}"/);
+    expect(script).toMatch(/git checkout --quiet --force "\$DEPLOY_REF"/);
+    expect(script).not.toMatch(/git reset --hard origin\/main/);
+  });
+
+  it("bootstraps the new deploy.sh before running it", () => {
+    const fetch = workflow.indexOf("git fetch origin main");
+    const checkout = workflow.indexOf('git checkout --quiet --force "$TARGET_SHA"');
+    const run = workflow.indexOf("./scripts/deploy.sh");
+    expect(fetch).toBeGreaterThanOrEqual(0);
+    expect(checkout).toBeGreaterThan(fetch);
+    expect(run).toBeGreaterThan(checkout);
+  });
+
+  it("refuses to silently discard local changes on the deploy checkout", () => {
+    expect(script).toMatch(/refusing to discard them/);
+    expect(script).toMatch(/git status --porcelain --untracked-files=no/);
+  });
+});
+
+describe("H5 — automatic rollback", () => {
+  const script = read("scripts/deploy.sh");
+
+  it("records the running image before replacing it", () => {
+    expect(script).toMatch(/PREV_APP_IMAGE_ID=/);
+    expect(script).toMatch(/docker inspect --format='\{\{\.Image\}\}'/);
+  });
+
+  it("defines a health waiter and a rollback helper", () => {
+    expect(script).toMatch(/wait_for_app_health\(\)/);
+    expect(script).toMatch(/rollback_app\(\)/);
+  });
+
+  it("re-tags the previous image and recreates the app from it", () => {
+    expect(script).toMatch(
+      /docker tag "\$PREV_APP_IMAGE_ID" "\$\{APP_IMAGE_REPO\}:rollback"/,
+    );
+    expect(script).toMatch(
+      /IMAGE_TAG=rollback \$COMPOSE_CMD up -d --no-deps --force-recreate app/,
+    );
+  });
+
+  it("rolls back when the new container fails health", () => {
+    const failedHealth = script.indexOf("if ! wait_for_app_health; then");
+    expect(failedHealth).toBeGreaterThanOrEqual(0);
+    const rollback = script.indexOf("if rollback_app; then", failedHealth);
+    expect(rollback).toBeGreaterThan(failedHealth);
+  });
+
+  it("rolls back when compose cannot start the new container", () => {
+    const upFailure = script.indexOf('if ! $COMPOSE_CMD up -d --remove-orphans');
+    expect(upFailure).toBeGreaterThanOrEqual(0);
+    expect(script.indexOf("rollback_app", upFailure)).toBeGreaterThan(upFailure);
+  });
+});
+
+describe("H5 — type errors fail every build path", () => {
+  const config = read("next.config.ts");
+
+  it("does not ignore TypeScript build errors", () => {
+    expect(config).toMatch(/ignoreBuildErrors:\s*false/);
+    expect(config).not.toMatch(/ignoreBuildErrors:\s*true/);
+  });
+});
+
+describe("H5 — rollback runbook is documented", () => {
+  const docs = read("docs/DEPLOY.md");
+
+  it("explains the pinned tag and automatic rollback", () => {
+    expect(docs).toMatch(/full commit\s*\n?\s*SHA|sha-<full-sha>/i);
+    expect(docs).toMatch(/automatically[\s\S]*rollback|rollback[\s\S]*automatically/i);
+  });
+
+  it("gives a manual rollback command", () => {
+    expect(docs).toMatch(/IMAGE_TAG=sha-<full-sha> docker compose up/);
+  });
+
+  it("warns against deploying latest by hand", () => {
+    expect(docs).toMatch(/never deploy `:latest`/i);
+  });
+});

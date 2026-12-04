@@ -36,10 +36,13 @@ const nextConfig: NextConfig = {
   // Emits a self-contained server bundle for the Docker image in Phase 9.
   output: "standalone",
 
-  // Typechecking is already enforced in CI/pre-commit (0 errors).
-  // Skipping in Docker prevents Node out-of-memory errors on small servers.
+  // Type errors must fail every build path. CI runs `tsc --noEmit`, and the
+  // Docker image is built on a 16GB GitHub runner (not on the EC2 box), so the
+  // old "skip in Docker to avoid OOM on small servers" reason no longer
+  // applies. Leaving this on would let a manual `docker compose build` ship
+  // type-broken code (H5).
   typescript: {
-    ignoreBuildErrors: true,
+    ignoreBuildErrors: false,
   },
 
   // The AWS SDK is large and should never be traced into a route bundle.

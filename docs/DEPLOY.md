@@ -215,6 +215,43 @@ Watch two renewal cycles before you trust it. A certificate that fails to
 renew silently takes the whole site down when it expires, and the
 `ACME_CONTACT_EMAIL` is what makes that failure visible.
 
+### Deploying updates and rolling back
+
+Every push to `main` builds an immutable image tagged with the **full commit
+SHA** (`ghcr.io/jatinchaurasiya/shipsprint:sha-<full-sha>`) and deploys exactly
+that tag. There is no mutable `latest` in production: `scripts/deploy.sh`
+derives the tag from the commit checked out on the server and records the image
+the healthy container is currently running before replacing it.
+
+If the new container fails `/api/health` (or exits), the script automatically
+re-tags the previous image as `:rollback`, starts it, and re-runs the health
+check. The job still fails, so the bad deploy is visible, but production is
+left on the last healthy image.
+
+To roll back manually after a deploy that is healthy but functionally wrong:
+
+```bash
+cd ~/shipsprint
+git log --oneline -5                       # pick the last known-good commit
+IMAGE_TAG=sha-<full-sha> docker compose pull app
+IMAGE_TAG=sha-<full-sha> docker compose up -d --no-deps app
+docker compose exec -T app \
+  node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+```
+
+If the image is no longer in the registry but the container or image is still
+on disk, re-tag it and start that instead:
+
+```bash
+docker images ghcr.io/jatinchaurasiya/shipsprint
+docker tag ghcr.io/jatinchaurasiya/shipsprint:sha-<old-sha> \
+  ghcr.io/jatinchaurasiya/shipsprint:rollback
+IMAGE_TAG=rollback docker compose up -d --no-deps app
+```
+
+Never deploy `:latest` by hand. A rollback is only deterministic if every
+release has a unique, immutable tag.
+
 ---
 
 ## 7. Custom domains (Pro customers)

@@ -41,7 +41,11 @@ services:
     networks: [edge]
 
   app:
-    image: ghcr.io/jatinchaurasiya/shipsprint:latest
+    # Pinned by scripts/deploy.sh to the exact image built for the deployed
+    # commit (`sha-<full-git-sha>`), never a mutable `:latest`. The `latest`
+    # fallback exists only for local `docker compose up`; production always
+    # exports IMAGE_TAG. Rollback re-tags the previous image as `:rollback`.
+    image: ghcr.io/jatinchaurasiya/shipsprint:${IMAGE_TAG:-latest}
     build:
       context: .
       args:
