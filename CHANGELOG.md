@@ -581,6 +581,44 @@ Verified: 442 unit tests (+19 H5 file-shape guards), typecheck, lint, build
 
 ---
 
+## H4 — Consent-gated, scoped third-party analytics (no PII)
+
+**Severity:** HIGH · **Audit ref:** `audit/H4-tracking-consent.md`
+
+GTM (`GTM-MKWD5RW6`) + Minilytics loaded on **every** page — marketing,
+dashboard, auth, and every customer site — before any consent, and the
+Minilytics `identify` call shipped user email/name to a third-party Cloudflare
+Worker. The privacy policy claimed "No Third-Party Cookies" while all of it ran.
+
+Kept the tools (per product decision) but scoped, consent-gated, and de-PII'd:
+
+- **`lib/consent.ts`** — pure, fail-closed decision logic. `shouldTrackAnalytics`
+  is true only when the consent cookie = granted AND the host is the marketing
+  host AND the path is a marketing path. Defaults to no tracking; unknown host
+  fails closed.
+- **`components/analytics/analytics-consent.tsx`** — replaces the always-on
+  scripts in `app/layout.tsx`. Loads GTM + Minilytics only after opt-in, only on
+  the marketing surface, and shows a consent banner until a choice is recorded.
+  Hydration-safe via `useSyncExternalStore` (no setState-in-effect, no mismatch).
+- Deleted `minilytics-identify.tsx` and `types/minilytics.d.ts`; removed every
+  `identify({ email, name })` call from login and signup — no PII to third
+  parties.
+- Checkout no longer reads `ml_vid`/`ml_sid` cookies or forwards
+  `ml_visitor_id`/`ml_session_id` to Dodo; the schema fields are gone.
+- Customer custom-domain CSP (`infra/Caddyfile`) no longer allows
+  googletagmanager/google-analytics/minilytics — customer sites cannot load
+  ShipSprint's trackers at all.
+- Privacy policy rewritten: accurate split between cookieless customer analytics
+  and consent-gated marketing analytics; Google + Minilytics listed as
+  sub-processors; the false blanket "No Third-Party Cookies" claim removed.
+
+Verified live (post-deploy): banner on `/` with 0 third-party requests before
+consent; Reject keeps them off; Accept loads them; customer subdomain, /login,
+/signup, /dashboard load none; 0 console errors. 477 unit tests (+34 H4),
+typecheck, lint, build, db:validate all pass.
+
+---
+
 ## Starting state
 
 `node_modules` had never been installed. There was no `.env` file, no
