@@ -67,19 +67,6 @@ function SignupForm() {
         return;
       }
 
-      window.minilytics?.("goal", "signup_completed");
-
-      if (data?.user) {
-        window.minilytics?.("identify", {
-          user_id: data.user.id,
-          email: data.user.email ?? email,
-          name:
-            (data.user.user_metadata?.name as string | undefined) ??
-            (data.user.user_metadata?.full_name as string | undefined) ??
-            undefined,
-        });
-      }
-
       // If session is already created (email confirmation off)
       if (data?.session) {
         router.push(destination);

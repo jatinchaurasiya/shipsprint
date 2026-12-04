@@ -37,7 +37,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-            Effective Date: October 1, 2026 · Last Updated: October 1, 2026
+            Effective Date: October 1, 2026 · Last Updated: December 5, 2026
           </p>
         </div>
 
@@ -52,16 +52,20 @@ export default function PrivacyPage() {
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">2. Cookieless, Privacy-Preserving Analytics</h2>
+            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">2. Analytics and Cookies</h2>
             <p>
-              Unlike traditional tracking tools, ShipSprint operates a <strong>cookieless, privacy-first analytics engine</strong> for
-              landing pages created on our platform:
+              ShipSprint distinguishes between two entirely separate analytics
+              systems:
             </p>
             <ul className="list-disc pl-5 space-y-1.5">
-              <li><strong>No Third-Party Cookies:</strong> We do not place tracking cookies or persistent device identifiers on your site visitors.</li>
-              <li><strong>Salted Anonymized Hashing:</strong> Daily unique visitor counts are estimated using a one-way cryptographic SHA-256 hash combined with a daily rotating salt and IP snippet. The original IP address is never stored.</li>
-              <li><strong>GDPR & CCPA Compliant by Default:</strong> Because no personal data is stored across sessions, your visitors are not tracked across the web.</li>
+              <li><strong>Customer landing-page analytics (cookieless):</strong> The analytics we provide to <em>your</em> site visitors are cookieless and privacy-first. Daily unique visitor counts are estimated using a one-way SHA-256 hash combined with a daily rotating salt and an IP snippet; the original IP address is never stored, and no third-party cookies or persistent device identifiers are placed on your visitors.</li>
+              <li><strong>Our own marketing site (consent-gated):</strong> On <strong>shipsprint.site</strong> itself, we use Google Tag Manager (Google) and Minilytics (a Cloudflare Worker) to understand how the marketing site is used. These are <strong>disabled by default</strong> and load only after you click &ldquo;Accept&rdquo; on our consent banner. They never load on the dashboard, the login/sign-up pages, or any customer site. You can change your choice at any time by clearing the <code>shipsprint_consent</code> cookie in your browser.</li>
             </ul>
+            <p>
+              The consent cookie (<code>shipsprint_consent</code>) stores only
+              your accept/reject choice — never personal data — and expires
+              after 180 days.
+            </p>
           </section>
 
           <section className="space-y-3">
@@ -76,12 +80,14 @@ export default function PrivacyPage() {
 
           <section className="space-y-3">
             <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">4. Third-Party Infrastructure Sub-processors</h2>
-            <p>We work with trusted industry-leading infrastructure providers to deliver our service:</p>
+            <p>We work with trusted industry-leading providers to deliver our service:</p>
             <ul className="list-disc pl-5 space-y-1.5">
               <li><strong>Supabase:</strong> Encrypted PostgreSQL database and authentication services with Row Level Security (RLS).</li>
               <li><strong>Cloudflare R2:</strong> Secure global object storage for user-uploaded screenshots and app icons.</li>
               <li><strong>Dodo Payments:</strong> Merchant of record for automated recurring subscription billing and tax compliance.</li>
               <li><strong>AWS (Amazon Web Services):</strong> Host infrastructure and compute nodes.</li>
+              <li><strong>Google (Google Tag Manager):</strong> Consent-gated marketing analytics on shipsprint.site only. Loaded only after you accept the consent banner.</li>
+              <li><strong>Minilytics (Cloudflare Worker):</strong> Consent-gated, cookieless marketing analytics on shipsprint.site only. Loaded only after you accept the consent banner. We do not send your email address or name to Minilytics.</li>
             </ul>
           </section>
 

@@ -83,22 +83,11 @@ export function BillingView({
     setLoadingProduct(productId);
 
     try {
-      const attribution =
-        typeof window !== "undefined"
-          ? window.minilytics?.attribution?.()
-          : undefined;
-
       const res = await fetch("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           product_id: productId,
-          ...(attribution?.ml_visitor_id
-            ? { ml_visitor_id: attribution.ml_visitor_id }
-            : {}),
-          ...(attribution?.ml_session_id
-            ? { ml_session_id: attribution.ml_session_id }
-            : {}),
         }),
       });
 
