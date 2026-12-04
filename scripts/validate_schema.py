@@ -536,6 +536,71 @@ else:
     bad("missing supabase/migrations/014_lock_custom_domain_plan.sql")
 
 # ---------------------------------------------------------------------------
+# 6e. Site-limit trigger is race-free and fails closed (H6)
+# ---------------------------------------------------------------------------
+head("6e. Site-limit trigger hardening (H6)")
+
+site_limit_fn = re.search(
+    r"create\s+or\s+replace\s+function\s+public\.enforce_site_limit.*?\$;",
+    sql,
+    re.IGNORECASE | re.DOTALL,
+)
+if site_limit_fn:
+    body = site_limit_fn.group(0)
+    for label, needle in (
+        ("security definer", "security definer"),
+        ("pinned search_path", "set search_path"),
+        ("per-user advisory lock", "pg_advisory_xact_lock"),
+        ("fail-closed missing profile", "Profile not found for user"),
+    ):
+        if needle.lower() in body.lower():
+            ok(f"enforce_site_limit {label}")
+        else:
+            bad(f"enforce_site_limit missing {label}")
+
+    if "No profile yet" in body or re.search(
+        r"if\s+v_limit\s+is\s+null\s+then\s+return\s+new", body, re.IGNORECASE
+    ):
+        bad("enforce_site_limit still fails open on a missing profile")
+    else:
+        ok("enforce_site_limit fails closed")
+else:
+    bad("missing enforce_site_limit()")
+
+if re.search(
+    r"create\s+trigger\s+trg_enforce_site_limit\s+before\s+insert\s+on\s+public\.sites",
+    sql,
+    re.IGNORECASE,
+):
+    ok("trg_enforce_site_limit fires BEFORE INSERT")
+else:
+    bad("missing trg_enforce_site_limit trigger")
+
+if re.search(
+    r"revoke\s+execute\s+on\s+function\s+public\.enforce_site_limit\(\)\s+from\s+public,\s*anon,\s*authenticated",
+    sql,
+    re.IGNORECASE,
+):
+    ok("enforce_site_limit() locked from clients")
+else:
+    bad("enforce_site_limit() must be revoked from public/anon/authenticated")
+
+migration_019 = MIGRATIONS_DIR / "019_harden_site_limit.sql"
+if migration_019.exists():
+    migration_019_text = migration_019.read_text(encoding="utf-8")
+    if (
+        "enforce_site_limit" in migration_019_text
+        and "pg_advisory_xact_lock" in migration_019_text
+        and "Profile not found for user" in migration_019_text
+        and "pg_get_functiondef" in migration_019_text
+    ):
+        ok("migration 019_harden_site_limit.sql carries the H6 fix")
+    else:
+        bad("migration 019 exists but does not carry the H6 fix")
+else:
+    bad("missing supabase/migrations/019_harden_site_limit.sql")
+
+# ---------------------------------------------------------------------------
 # 7. Foreign keys guarded by column pair, never by constraint name
 # ---------------------------------------------------------------------------
 head("7. Foreign key guards")

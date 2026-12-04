@@ -802,19 +802,32 @@ create trigger trg_templates_updated_at
 -- create unlimited sites and set status='published' without ever opening the
 -- editor. Application checks cannot prevent that.
 create or replace function public.enforce_site_limit()
-returns trigger as $$
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
 declare
   v_limit integer;
   v_count integer;
 begin
+  -- H6: serialize concurrent inserts for this user. The lock is transaction
+  -- scoped and released on commit/rollback, so it cannot leak across requests.
+  -- The waiting trigger's count() runs as a new statement in a VOLATILE
+  -- function, so it takes a fresh snapshot and sees rows committed while it
+  -- waited. Without this, two parallel inserts both read count < limit.
+  perform pg_advisory_xact_lock(hashtext(new.user_id::text));
+
   select pl.site_limit into v_limit
   from public.profiles pr
   join public.plans pl on pl.id = pr.plan_id
   where pr.id = new.user_id;
 
-  -- No profile yet (possible mid-signup): let the row through, the API rejects.
+  -- H6: fail closed. No profile means no verified entitlement; the old
+  -- `return new` let direct PostgREST writes bypass the limit entirely.
   if v_limit is null then
-    return new;
+    raise exception 'Profile not found for user'
+      using errcode = 'check_violation';
   end if;
 
   select count(*) into v_count from public.sites s where s.user_id = new.user_id;
@@ -826,7 +839,7 @@ begin
 
   return new;
 end;
-$$ language plpgsql security definer set search_path = public, pg_temp;
+$$;
 
 drop trigger if exists trg_enforce_site_limit on public.sites;
 create trigger trg_enforce_site_limit
