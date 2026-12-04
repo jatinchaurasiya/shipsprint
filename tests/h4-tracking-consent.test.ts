@@ -238,12 +238,14 @@ describe("H4 — no PII identify calls remain anywhere", () => {
 describe("H4 — customer sites cannot load ShipSprint trackers (CSP)", () => {
   const caddy = read("infra/Caddyfile");
 
-  it("the custom-domain CSP does not allow GTM/Minilytics/Google Analytics", () => {
-    const cspLines = caddy
-      .split("\n")
-      .filter((l) => l.includes("Content-Security-Policy"));
-    expect(cspLines.length).toBeGreaterThan(0);
-    const csp = cspLines.join("\n");
+  it("the customer CSP does not allow GTM/Minilytics/Google Analytics", () => {
+    // The customer_csp snippet is what customer subdomains and custom domains
+    // import. It must not contain any ShipSprint analytics origin. (The
+    // marketing_csp snippet legitimately does — that surface is consent-gated.)
+    const snippet = caddy.match(/\(customer_csp\)\s*\{[\s\S]*?\}/);
+    expect(snippet, "customer_csp snippet must exist").not.toBeNull();
+    const csp = snippet![0];
+    expect(csp).toContain("Content-Security-Policy");
     expect(csp).not.toMatch(/googletagmanager/);
     expect(csp).not.toMatch(/google-analytics/);
     expect(csp).not.toMatch(/minilytics/);

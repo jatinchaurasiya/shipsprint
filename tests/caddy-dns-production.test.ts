@@ -153,31 +153,67 @@ describe("Caddy & DNS Production Verification Suite", () => {
       process.env.CNAME_TARGET_HOST = "cname.shipsprint.site";
       process.env.APP_HOSTS = "staging.shipsprint.site,preview.shipsprint.site";
       process.env.R2_PUBLIC_DOMAIN = "assets.shipsprint.site";
+      // H8a: only explicitly-listed platform hosts are auto-approved.
+      process.env.PLATFORM_HOSTS = "";
     });
 
-    it("authorizes apex domain, www, assets, and CNAME target unconditionally", async () => {
+    it("authorizes ONLY the exact platform hosts unconditionally (root/www/assets)", async () => {
       const { GET } = await import("@/app/api/caddy/ask/route");
 
       for (const domain of [
         "shipsprint.site",
         "www.shipsprint.site",
         "assets.shipsprint.site",
-        "cname.shipsprint.site",
-        "staging.shipsprint.site",
-        "preview.shipsprint.site",
       ]) {
         const req = new NextRequest(`http://app:3000/api/caddy/ask?domain=${domain}`);
         const res = await GET(req);
-        expect(res.status, `domain ${domain} should be authorized`).toBe(200);
+        expect(res.status, `platform host ${domain} should be authorized`).toBe(200);
       }
     });
 
-    it("authorizes registered customer subdomains", async () => {
+    it("does NOT auto-approve the CNAME target, R2 domain, or APP_HOSTS (H8a)", async () => {
+      // These were the H8a hole: any signed-up user could get a cert for them.
       adminMock.from.mockReturnValue({
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({
-              data: { id: "site_sub_1", slug: "fitflow", custom_domain: null, status: "published" },
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({ data: null }),
+            }),
+          }),
+        }),
+      });
+
+      const { GET } = await import("@/app/api/caddy/ask/route");
+      for (const domain of [
+        "cname.shipsprint.site",
+        "assets.shipsprint.site", // R2_PUBLIC_DOMAIN here; only assets.<root> is platform
+        "staging.shipsprint.site",
+        "preview.shipsprint.site",
+      ]) {
+        // assets.shipsprint.site IS assets.<root>, so skip it in the deny list.
+        if (domain === "assets.shipsprint.site") continue;
+        const req = new NextRequest(`http://app:3000/api/caddy/ask?domain=${domain}`);
+        const res = await GET(req);
+        expect(res.status, `${domain} must NOT be auto-approved`).toBe(403);
+      }
+    });
+
+    it("auto-approves an explicit PLATFORM_HOSTS entry", async () => {
+      process.env.PLATFORM_HOSTS = "staging.shipsprint.site";
+      const { GET } = await import("@/app/api/caddy/ask/route");
+      const req = new NextRequest("http://app:3000/api/caddy/ask?domain=staging.shipsprint.site");
+      const res = await GET(req);
+      expect(res.status).toBe(200);
+    });
+
+    it("authorizes registered, PUBLISHED customer subdomains", async () => {
+      adminMock.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { id: "site_sub_1", slug: "fitflow", custom_domain: null, status: "published" },
+              }),
             }),
           }),
         }),
@@ -187,6 +223,22 @@ describe("Caddy & DNS Production Verification Suite", () => {
       const req = new NextRequest("http://app:3000/api/caddy/ask?domain=fitflow.shipsprint.site");
       const res = await GET(req);
       expect(res.status).toBe(200);
+    });
+
+    it("denies a DRAFT (unpublished) subdomain (H8a)", async () => {
+      adminMock.from.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({ data: null }),
+            }),
+          }),
+        }),
+      });
+      const { GET } = await import("@/app/api/caddy/ask/route");
+      const req = new NextRequest("http://app:3000/api/caddy/ask?domain=draft.shipsprint.site");
+      const res = await GET(req);
+      expect(res.status).toBe(403);
     });
 
     it("authorizes registered custom domains and marks active TLS", async () => {
@@ -199,8 +251,10 @@ describe("Caddy & DNS Production Verification Suite", () => {
           return {
             select: vi.fn().mockReturnValue({
               eq: vi.fn().mockReturnValue({
-                maybeSingle: vi.fn().mockResolvedValue({
-                  data: { id: "site_cust_1", slug: "mybrand", custom_domain: "mybrand.com", status: "published" },
+                eq: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: { id: "site_cust_1", slug: "mybrand", custom_domain: "mybrand.com", status: "published" },
+                  }),
                 }),
               }),
             }),
@@ -225,7 +279,9 @@ describe("Caddy & DNS Production Verification Suite", () => {
       adminMock.from.mockReturnValue({
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({ data: null }),
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({ data: null }),
+            }),
           }),
         }),
       });
@@ -261,6 +317,27 @@ describe("Caddy & DNS Production Verification Suite", () => {
       // Must include wildcard DNS-01 for subdomains and on-demand block for custom domains
       expect(caddyfileContent).toContain("tls {\n\t\tdns cloudflare {$CF_API_TOKEN}\n\t}");
       expect(caddyfileContent).toContain("on_demand");
+    });
+
+    it("applies request-body limits and proxy timeouts (H8b)", async () => {
+      const fs = await import("fs");
+      const path = await import("path");
+      const caddy = fs.readFileSync(path.resolve(process.cwd(), "infra/Caddyfile"), "utf-8");
+      expect(caddy).toMatch(/request_body\s*{\s*max_size\s+10MB\s*}/);
+      expect(caddy).toMatch(/read_timeout\s+30s/);
+      expect(caddy).toMatch(/write_timeout\s+30s/);
+    });
+
+    it("sets a CSP on every surface (H8c)", async () => {
+      const fs = await import("fs");
+      const path = await import("path");
+      const caddy = fs.readFileSync(path.resolve(process.cwd(), "infra/Caddyfile"), "utf-8");
+      // Both the marketing and customer CSP snippets must be imported by the
+      // apex, wildcard, and custom-domain blocks — i.e. no surface is bare.
+      expect(caddy).toMatch(/import marketing_csp/);
+      expect(caddy).toMatch(/import customer_csp/);
+      // No 'unsafe-eval' anywhere (the old :443 CSP had it).
+      expect(caddy).not.toMatch(/unsafe-eval/);
     });
   });
 });

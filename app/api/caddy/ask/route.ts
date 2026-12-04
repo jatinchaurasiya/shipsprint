@@ -58,27 +58,37 @@ export async function GET(request: NextRequest) {
       .toLowerCase()
       .split(":")[0]!;
 
-    const r2PublicDomain = (process.env.R2_PUBLIC_DOMAIN || "").toLowerCase().trim();
-    const cnameTarget = (process.env.CNAME_TARGET_HOST || "").toLowerCase().trim().split(":")[0]!;
-    const appHosts = (process.env.APP_HOSTS || "")
-      .split(",")
-      .map((h) => h.trim().toLowerCase().split(":")[0]!)
-      .filter(Boolean);
+    // The ONLY hostnames that bypass the DB ownership check are the exact,
+    // configured platform hosts: the root domain, www, and assets.<root>.
+    //
+    // Removed from the auto-approve list (H8a):
+    //   - cnameTarget (cname.shipsprint.site): a routing CNAME target, not a
+    //     content host. Authorizing it let anyone obtain a cert for it.
+    //   - r2PublicDomain: object storage, never served by this edge.
+    //   - blanket APP_HOSTS: staging/preview hosts must be listed EXPLICITLY in
+    //     PLATFORM_HOSTS to be auto-approved, so a loose APP_HOSTS value can no
+    //     longer mint certificates for arbitrary names.
+    //
+    // Everything else must resolve to a published site row below.
+    const platformHosts = new Set<string>([
+      rootDomain,
+      `www.${rootDomain}`,
+      `assets.${rootDomain}`,
+      ...(process.env.PLATFORM_HOSTS || "")
+        .split(",")
+        .map((h) => h.trim().toLowerCase().split(":")[0]!)
+        .filter(Boolean),
+    ]);
 
-    // The root domain, www, assets storage, CNAME routing target, and explicit app hosts are always authorized.
-    if (
-      domain === rootDomain ||
-      domain === `www.${rootDomain}` ||
-      domain === `assets.${rootDomain}` ||
-      (r2PublicDomain && domain === r2PublicDomain) ||
-      (cnameTarget && domain === cnameTarget) ||
-      appHosts.includes(domain)
-    ) {
+    if (platformHosts.has(domain)) {
       return new NextResponse(null, { status: 200 });
     }
 
     const admin = createAdminClient();
 
+    // Only a PUBLISHED site may obtain a certificate. A draft site's domain is
+    // not reachable by the public, so issuing for it would let an attacker burn
+    // the CA rate limit on names that serve nothing (H8a).
     let site: { id: string; custom_domain: string | null; status: string } | null = null;
 
     if (domain.endsWith(`.${rootDomain}`)) {
@@ -87,6 +97,7 @@ export async function GET(request: NextRequest) {
         .from("sites")
         .select("id, custom_domain, status")
         .eq("slug", slug)
+        .eq("status", "published")
         .maybeSingle();
       site = data;
     } else {
@@ -94,12 +105,13 @@ export async function GET(request: NextRequest) {
         .from("sites")
         .select("id, custom_domain, status")
         .eq("custom_domain", domain)
+        .eq("status", "published")
         .maybeSingle();
       site = data;
     }
 
     if (!site) {
-      logger.warn("denied on-demand TLS for unknown domain", { domain });
+      logger.warn("denied on-demand TLS for unknown or unpublished domain", { domain });
       return new NextResponse(null, { status: 403 });
     }
 
