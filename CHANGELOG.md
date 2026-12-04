@@ -546,6 +546,41 @@ build, db:validate all pass.
 
 ---
 
+## H5 — Deployment safety
+
+**Severity:** HIGH · **Audit ref:** `audit/H5-deploy-safety.md`
+
+The deploy claimed "health verification, and rollback" but shipped four ways
+production could be left broken:
+
+1. **No rollback.** On a failed `/api/health` the script just `exit 1`ed,
+   leaving the broken new container running. It now captures the image the
+   healthy container is running before replacing it, and on failure (compose-up
+   error, container exit, or health timeout) re-tags that image as `:rollback`,
+   recreates the app from it, and re-runs the health check. The job still fails
+   so the bad deploy is visible.
+2. **Mutable `:latest`.** The workflow pushed `latest` + a short SHA while the
+   server pulled `:latest`, so a re-push silently changed what production ran.
+   The workflow now pushes only `type=sha,format=long`; compose takes
+   `${IMAGE_TAG:-latest}` (local-only fallback); deploy.sh derives
+   `sha-$(git rev-parse HEAD)` and refuses to run without a pinned tag.
+3. **`skip_tests` bypass.** A `workflow_dispatch` input could ship with zero
+   typecheck/lint/test/build/audit gates. The input is gone and
+   `build-and-push` requires `needs.verify` success unconditionally.
+4. **`ignoreBuildErrors: true`.** Any out-of-band build could ship type-broken
+   code. The Docker image is built on a 16GB GitHub runner, not the EC2 box, so
+   the OOM rationale no longer applies; type errors now fail every build path.
+
+Also: the deploy job checks out `github.sha` (bootstrapping the new deploy.sh)
+instead of `git reset --hard origin/main`, which raced a later push and could
+deploy code whose image was never built. The script refuses to discard local
+tracked changes on the server. `docs/DEPLOY.md` gains a rollback runbook.
+
+Verified: 442 unit tests (+19 H5 file-shape guards), typecheck, lint, build
+(incl. TypeScript), db:validate all pass.
+
+---
+
 ## Starting state
 
 `node_modules` had never been installed. There was no `.env` file, no
