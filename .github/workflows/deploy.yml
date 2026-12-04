@@ -255,3 +255,33 @@ jobs:
             export FORCE_CLEAN="${{ inputs.force_clean || 'false' }}"
             export DEPLOY_DIR="$TARGET_DIR"
             ./scripts/deploy.sh
+
+      - name: Post-deploy smoke check
+        # Runs on the runner (not over SSH) so a failure is visible in the job
+        # summary with a clear reason, instead of an opaque "exit code 1" from
+        # the SSH step. Verifies the live edge is healthy and hardened (H8).
+        run: |
+          set -euo pipefail
+          base="https://shipsprint.site"
+          subj="botch.shipsprint.site"
+          echo "Checking $base/api/health ..."
+          health=$(curl -fsS --max-time 20 "$base/api/health")
+          echo "$health"
+          echo "$health" | grep -q '"status":"healthy"' || { echo "::error::Post-deploy health is not healthy"; exit 1; }
+
+          echo "Checking apex CSP header (H8c) ..."
+          apex_headers=$(curl -fsS -I --max-time 20 "$base/")
+          echo "$apex_headers"
+          echo "$apex_headers" | grep -qi 'content-security-policy' || { echo "::error::Apex is missing Content-Security-Policy"; exit 1; }
+
+          echo "Checking customer subdomain CSP header (H8c) ..."
+          sub_headers=$(curl -fsS -I --max-time 20 "https://$subj/" || true)
+          echo "$sub_headers"
+          echo "$sub_headers" | grep -qi 'content-security-policy' || { echo "::error::Customer subdomain is missing Content-Security-Policy"; exit 1; }
+
+          echo "Checking /api/caddy/ask denies an unknown domain (H8a) ..."
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$base/api/caddy/ask?domain=postdeploy-unknown.example.com")
+          echo "ask status: $code"
+          [ "$code" = "403" ] || { echo "::error::/api/caddy/ask did not deny an unknown domain (got $code)"; exit 1; }
+
+          echo "Post-deploy smoke check passed."

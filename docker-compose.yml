@@ -20,19 +20,16 @@ services:
     image: shipsprint-caddy:latest
     restart: unless-stopped
     # H8d — container hardening. Caddy runs as root to bind 80/443, so keep the
-    # capability set minimal (only the privileged-port bind), forbid privilege
-    # escalation, and run with a read-only root FS plus tmpfs for the two
-    # writable paths it needs (ACME data/config).
+    # capability set minimal (only the privileged-port bind) and forbid privilege
+    # escalation. The root FS is left writable because the Cloudflare DNS-01
+    # plugin can require a writable state path beyond /data; cap_drop +
+    # no-new-privileges + resource/log limits still apply.
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
     cap_add:
       - NET_BIND_SERVICE
-    read_only: true
-    tmpfs:
-      - /data
-      - /config
     mem_limit: 512m
     cpus: 1.0
     logging:
@@ -77,15 +74,14 @@ services:
         NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?}
     restart: unless-stopped
     # H8d — container hardening. The app runs as the non-root `nextjs` user
-    # (Dockerfile), needs no Linux capabilities, and writes nothing to disk at
-    # runtime (standalone server), so the root FS is read-only.
+    # (Dockerfile) and needs no Linux capabilities. The root FS is left
+    # writable because the Next.js standalone server (and `sharp` image
+    # optimization) can require a writable cache path that varies by version;
+    # cap_drop + no-new-privileges + resource/log limits still apply.
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    read_only: true
-    tmpfs:
-      - /tmp
     mem_limit: 512m
     cpus: 1.0
     logging:

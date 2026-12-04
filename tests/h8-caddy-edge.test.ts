@@ -76,7 +76,9 @@ describe("H8 — container hardening in docker-compose.yml", () => {
     expect(noNewPriv.length).toBeGreaterThanOrEqual(3);
   });
 
-  it("runs services read-only with resource and log limits", () => {
+  it("runs services with resource and log limits and a read-only FS where safe", () => {
+    // read_only is applied to redis (which writes nothing); app/caddy keep a
+    // writable root FS for runtime cache paths but still drop all caps.
     expect(compose).toMatch(/read_only:\s*true/);
     expect(compose).toMatch(/mem_limit:/);
     expect(compose).toMatch(/cpus:/);
