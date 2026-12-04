@@ -266,14 +266,22 @@ export function BillingView({
               {currentPlan.tagline}
             </p>
 
-            {subscription?.current_period_end && (
+            {subscription && subscription.status !== "expired" && (
               <p className="text-[11px] text-zinc-600 mt-2 font-mono">
-                {subscription.status === "cancelled"
-                  ? "Access until"
-                  : "Renews on"}{" "}
-                {new Date(subscription.current_period_end).toLocaleDateString(
-                  undefined,
-                  { year: "numeric", month: "long", day: "numeric" }
+                {subscription.current_period_end ? (
+                  <>
+                    {subscription.status === "cancelled"
+                      ? "Access until"
+                      : "Renews on"}{" "}
+                    {new Date(subscription.current_period_end).toLocaleDateString(
+                      undefined,
+                      { year: "numeric", month: "long", day: "numeric" }
+                    )}
+                  </>
+                ) : subscription.status === "cancelled" ? (
+                  "Access ends at the end of the paid period"
+                ) : (
+                  "Renews automatically"
                 )}
               </p>
             )}
