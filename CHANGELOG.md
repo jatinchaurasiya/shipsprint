@@ -619,6 +619,39 @@ typecheck, lint, build, db:validate all pass.
 
 ---
 
+## H7 — No more silent billing plan-change drift
+
+**Severity:** HIGH · **Audit ref:** `audit/H7-webhook-plan-changed.md`
+
+`subscription.plan_changed` (and every entitling event) returned HTTP 200
+`{plan_changed:false}` when the Dodo product wasn't in the catalogue. Dodo
+treats 200 as delivered and never retries, so a paying customer's plan silently
+stayed on the old tier forever.
+
+Root fix — one source of truth, fail loud, and reconcile:
+
+- **`lib/billing/webhook.ts`** — pure decision logic (`resolvePlanForEvent`,
+  `classifyEntitlingResolution`, `resolvePeriodEnd`). The route delegates to it
+  and `tests/billing-state-machine.test.ts` now imports it instead of
+  re-implementing the rules, so the test can no longer drift from the handler.
+- Entitling events (incl. `plan_changed`) that cannot resolve a user or plan now
+  return **HTTP 500** so Dodo retries, logged at `error` with `dodo_product_id`
+  / `subscription_id` for alerting. No silent `{resolved:false}` 200 remains.
+- The `checkout_intents` close binds and completes only the intent(s) for **this**
+  subscription (null or matching `dodo_subscription_id`); an intent already
+  bound to a different subscription is never clobbered.
+- The nightly `GET /api/billing/webhook` runs `reconcileEntitlements`: re-reads
+  each active/trialing/past_due subscription from Dodo (`subscriptions.retrieve`)
+  and corrects any `profiles.plan_id` drift, logging each correction at error.
+- The billing view shows "Renews automatically" / "Access ends at the end of the
+  paid period" when `current_period_end` is null instead of a blank date.
+
+Verified live: unsigned webhook POST → 400 (never a silent 200); reconciliation
+cron → 401 without/with-wrong auth; billing page serves. 492 unit tests (+26 H7),
+typecheck, lint, build, db:validate all pass.
+
+---
+
 ## Starting state
 
 `node_modules` had never been installed. There was no `.env` file, no
