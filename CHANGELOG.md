@@ -472,6 +472,80 @@ functional checks (cap accepts 100, rejects 101st, paid unlimited, idempotent).
 
 ---
 
+## H6 — Site-limit trigger is race-free and fails closed
+
+**Severity:** HIGH · **Audit ref:** `audit/H6-site-limit-trigger.md`
+
+`enforce_site_limit()` had two defects that let users exceed their plan's
+`site_limit`:
+
+1. **TOCTOU race** — two concurrent inserts both read `count < limit` and both
+   committed, so N parallel requests created N sites. This breaks the core
+   "second app = upgrade" conversion mechanic.
+2. **Null-profile bypass** — when no profile row existed, `v_limit` was NULL
+   and the trigger did `return new`, enforcing no limit at all. The public anon
+   key meant a direct PostgREST insert could reach this path.
+
+**Fix:**
+
+- `perform pg_advisory_xact_lock(hashtext(new.user_id::text))` serializes
+  inserts per user for the inserting transaction. The waiting trigger's
+  `count()` runs as a new statement in a VOLATILE function, so it takes a fresh
+  snapshot and sees rows committed while it waited.
+- A missing profile now raises `check_violation` (`Profile not found for user`)
+  instead of returning NEW. Signup creates the profile in the same transaction
+  as the auth user, so real users are unaffected; entitlements fail closed.
+- EXECUTE stays revoked from `public`/`anon`/`authenticated` and granted only
+  to `service_role`.
+
+**Migration 019** (`supabase/migrations/019_harden_site_limit.sql`) is
+idempotent and self-verifying (function exists, SECURITY DEFINER, pinned
+`search_path`, advisory lock present, fail-closed branch present, trigger
+present). `schema.sql` converges; the validator gains a 6e section;
+`tests/h6-site-limit-trigger.test.ts` guards the function, trigger, grants, API
+mapping, and migration.
+
+Verified on real PostgreSQL 16: 13/13 functional checks — missing profile
+rejected, Free limit 1, Basic limit 3, two overlapping race runs (exactly one
+row, loser rejected), idempotent re-apply, grant checks. 392 unit tests
+(+9 H6), typecheck, lint, build, db:validate all pass.
+
+---
+
+## H9 / H10 / H11 — Auth flow hardening
+
+**Severity:** HIGH · **Audit refs:** `audit/H9-reset-password-session.md`,
+`audit/H10-recovery-email-format.md`, `audit/H11-login-error-crash.md`
+
+Three related auth defects fixed together:
+
+1. **H11 — login crash.** `useSearchParams().get("error")` already decodes
+   once; the page decoded a second time, and `decodeURIComponent("%")` throws
+   `URIError` during render. `lib/auth-error.ts` now uses the value as-is,
+   strips control characters, caps the reflected text at 200 chars, and maps
+   `auth_callback_failed` to the friendly message.
+
+2. **H9 — reset trusted any session.** The page only checked `getSession()`,
+   so a normally logged-in user could change the password without proving
+   email control. It now unlocks only on `PASSWORD_RECOVERY`, a verified
+   `token_hash` recovery link, an implicit recovery fragment, or the
+   server-issued `shipsprint_recovery` marker. A plain session sees "Reset
+   Link Expired".
+
+3. **H10 — recovery format + origin.** `/auth/callback` passes the PKCE
+   `flow_id` to `exchangeCodeForSession`, reads `redirectType === "recovery"`,
+   and sets a 10-minute marker cookie. It also verifies legacy `token_hash` +
+   `type=recovery` links server-side. The reset page handles all three link
+   shapes via `lib/recovery.ts`. forgot-password, login, and signup now build
+   redirects with `appOrigin()` instead of `window.location.origin`, so
+   alternate hosts and path-based proxies cannot send links to the wrong
+   origin.
+
+Verified: 423 unit tests (+31: 9 login-error, 22 recovery), typecheck, lint,
+build, db:validate all pass.
+
+---
+
 ## Starting state
 
 `node_modules` had never been installed. There was no `.env` file, no
