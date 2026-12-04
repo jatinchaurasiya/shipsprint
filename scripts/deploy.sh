@@ -143,8 +143,10 @@ if [ -d .git ]; then
     exit 1
   fi
 
-  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-    log_error "Deploy checkout has local tracked changes; refusing to discard them."
+  # Ignore filemode-only changes (e.g. `chmod +x scripts/deploy.sh`): the guard
+  # protects real content edits on the server, not the executable bit.
+  if [ -n "$(git -c core.fileMode=false status --porcelain --untracked-files=no)" ]; then
+    log_error "Deploy checkout has local content changes; refusing to discard them."
     log_error "Commit, stash, or reset them on the server, then redeploy."
     exit 1
   fi

@@ -86,7 +86,21 @@ describe("H5 — immutable image tags", () => {
 
   it("refuses to silently discard local changes on the deploy checkout", () => {
     expect(script).toMatch(/refusing to discard them/);
-    expect(script).toMatch(/git status --porcelain --untracked-files=no/);
+    expect(script).toMatch(
+      /git -c core\.fileMode=false status --porcelain --untracked-files=no/,
+    );
+  });
+
+  it("ignores filemode-only changes so a chmod cannot abort the deploy", () => {
+    // deploy.sh is committed 100644 and the workflow runs `chmod +x` before it;
+    // under core.fileMode=true that dirties the tree and the dirty-guard would
+    // abort every deploy. The guard must ignore the exec bit.
+    expect(script).toMatch(
+      /git -c core\.fileMode=false status --porcelain --untracked-files=no/,
+    );
+    expect(workflow).toMatch(
+      /git -c core\.fileMode=false status --porcelain --untracked-files=no/,
+    );
   });
 });
 

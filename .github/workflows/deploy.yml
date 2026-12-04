@@ -243,8 +243,10 @@ jobs:
             # previous revision did not know about IMAGE_TAG/TARGET_SHA.
             export TARGET_SHA="${{ github.sha }}"
             git fetch origin main --quiet
-            if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-              echo "[ERROR] Deploy checkout has local tracked changes; refusing to discard them."
+            # Ignore filemode-only changes (e.g. a `chmod +x` from a prior run):
+            # the guard exists to protect real content edits, not the exec bit.
+            if [ -n "$(git -c core.fileMode=false status --porcelain --untracked-files=no)" ]; then
+              echo "[ERROR] Deploy checkout has local content changes; refusing to discard them."
               exit 1
             fi
             git checkout --quiet --force "$TARGET_SHA"
