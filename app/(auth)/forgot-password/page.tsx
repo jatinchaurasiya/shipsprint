@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ShipSprintLogo } from "@/components/brand/logo";
 import { createClient } from "@/lib/supabase/client";
+import { appOrigin } from "@/lib/redirect";
 import { ArrowLeft, ArrowRight, CheckCircle2, Loader2, Mail } from "lucide-react";
 
 export default function ForgotPasswordPage() {
@@ -20,8 +21,10 @@ export default function ForgotPasswordPage() {
     setLoading(true);
 
     try {
-      const origin = window.location.origin;
-      const redirectTo = `${origin}/auth/callback?next=/reset-password`;
+      // The canonical public origin, not the browser's current origin: the
+      // recovery link must point at the app host even when this page is
+      // reached through an alternate hostname or a path-based proxy (H10).
+      const redirectTo = `${appOrigin()}/auth/callback?next=/reset-password&type=recovery`;
 
       const { error: resetError } = await supabase().auth.resetPasswordForEmail(
         email.trim(),

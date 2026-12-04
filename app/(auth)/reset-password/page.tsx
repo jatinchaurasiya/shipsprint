@@ -2,9 +2,15 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import type { AuthChangeEvent } from "@supabase/supabase-js";
 import Link from "next/link";
 import { ShipSprintLogo } from "@/components/brand/logo";
 import { createClient } from "@/lib/supabase/client";
+import {
+  clearRecoveryMarker,
+  hasRecoveryMarker,
+  parseRecoverySignal,
+} from "@/lib/recovery";
 import { ArrowLeft, ArrowRight, CheckCircle2, Lock, Loader2, AlertCircle } from "lucide-react";
 
 export default function ResetPasswordPage() {
@@ -20,19 +26,82 @@ export default function ResetPasswordPage() {
   const supabase = () => createClient();
 
   useEffect(() => {
-    async function verifyRecoverySession() {
+    const supabase = createClient();
+    let active = true;
+
+    const settle = (valid: boolean) => {
+      if (!active) return;
+      setSessionValid(valid);
+      setCheckingSession(false);
+    };
+
+    // A PKCE recovery code exchange fires PASSWORD_RECOVERY. A normal sign-in
+    // fires SIGNED_IN and must NOT unlock this form (H9): any logged-in user
+    // could otherwise change the password without proving email control.
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event: AuthChangeEvent) => {
+      if (event === "PASSWORD_RECOVERY") settle(true);
+    });
+
+    async function verifyRecoverySignal() {
       try {
-        const { data: { session } } = await supabase().auth.getSession();
-        if (!session) {
-          setSessionValid(false);
+        const signal = parseRecoverySignal(
+          window.location.search,
+          window.location.hash
+        );
+
+        switch (signal.kind) {
+          case "token_hash": {
+            // Legacy email template: ?token_hash=...&type=recovery
+            const { error } = await supabase.auth.verifyOtp({
+              token_hash: signal.tokenHash,
+              type: "recovery",
+            });
+            settle(!error);
+            return;
+          }
+          case "implicit": {
+            // Legacy implicit flow: tokens in the URL fragment.
+            const { error } = await supabase.auth.setSession({
+              access_token: signal.accessToken,
+              refresh_token: signal.refreshToken,
+            });
+            settle(!error);
+            return;
+          }
+          case "pkce": {
+            // createBrowserClient detects and exchanges the code during
+            // initialization; getSession() waits for that to finish. The
+            // verifier marks a recovery flow, which also fires the event above.
+            const { data } = await supabase.auth.getSession();
+            settle(Boolean(data.session));
+            return;
+          }
+          case "none": {
+            // Only a server-issued marker (the callback exchanged a recovery
+            // code) plus a live session may unlock the form. A plain session
+            // is not proof of email control.
+            if (!hasRecoveryMarker(document.cookie)) {
+              settle(false);
+              return;
+            }
+            const { data } = await supabase.auth.getSession();
+            settle(Boolean(data.session));
+            return;
+          }
         }
       } catch {
-        setSessionValid(false);
-      } finally {
-        setCheckingSession(false);
+        settle(false);
       }
     }
-    verifyRecoverySession();
+
+    void verifyRecoverySignal();
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const handlePasswordUpdate = async (e: React.FormEvent) => {
@@ -64,6 +133,9 @@ export default function ResetPasswordPage() {
 
       setSuccess(true);
       setLoading(false);
+      clearRecoveryMarker();
+      // Drop the one-time recovery parameters so a refresh cannot replay them.
+      window.history.replaceState(null, "", "/reset-password");
 
       // Auto redirect to dashboard after 2 seconds
       setTimeout(() => {

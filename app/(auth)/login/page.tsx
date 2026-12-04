@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ShipSprintLogo } from "@/components/brand/logo";
 import { createClient } from "@/lib/supabase/client";
-import { safeRedirectPath } from "@/lib/redirect";
+import { appOrigin, safeRedirectPath } from "@/lib/redirect";
+import { loginErrorMessage } from "@/lib/auth-error";
 import { ArrowRight, Loader2 } from "lucide-react";
 
 function LoginForm() {
@@ -19,11 +20,7 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
   const [error, setError] = useState<string | null>(
-    errorParam === "auth_callback_failed"
-      ? "Authentication callback failed. Please try again."
-      : errorParam
-      ? decodeURIComponent(errorParam)
-      : null
+    loginErrorMessage(errorParam)
   );
 
   // Created on demand rather than during render: this component is evaluated
@@ -71,7 +68,7 @@ function LoginForm() {
     setError(null);
     setOauthLoading(true);
 
-    const redirectUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
+    const redirectUrl = `${appOrigin()}/auth/callback?next=${encodeURIComponent(next)}`;
 
     // See the matching handler in signup/page.tsx. `supabase()` throws when the
     // build-time NEXT_PUBLIC_* config is missing; unhandled, that latched

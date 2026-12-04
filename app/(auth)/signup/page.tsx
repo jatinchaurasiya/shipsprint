@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ShipSprintLogo } from "@/components/brand/logo";
 import { createClient } from "@/lib/supabase/client";
-import { postSignupDestination } from "@/lib/redirect";
+import { appOrigin, postSignupDestination } from "@/lib/redirect";
 import { ArrowRight, Loader2, CheckCircle2 } from "lucide-react";
 
 function SignupForm() {
@@ -52,7 +52,7 @@ function SignupForm() {
     }
 
     try {
-      const redirectUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(destination)}`;
+      const redirectUrl = `${appOrigin()}/auth/callback?next=${encodeURIComponent(destination)}`;
 
       const { data, error: signUpError } = await supabase().auth.signUp({
         email,
@@ -109,7 +109,7 @@ function SignupForm() {
 
     setOauthLoading(true);
 
-    const redirectUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(destination)}`;
+    const redirectUrl = `${appOrigin()}/auth/callback?next=${encodeURIComponent(destination)}`;
 
     // `supabase()` can throw before it ever returns a client, because createClient()
     // validates the build-time NEXT_PUBLIC_* config on first call. Without this
