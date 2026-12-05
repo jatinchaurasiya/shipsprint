@@ -1,11 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 import { buildCsp, generateCspNonce, type Surface } from "@/lib/csp";
+import { classifyHost, stripCustomerSitePrefix, type HostKind } from "@/lib/host";
 import {
   canonicalOrigin,
   postSignupDestination,
   safeRedirectPath,
 } from "@/lib/redirect";
+
+export { classifyHost, stripCustomerSitePrefix, type HostKind };
 
 /**
  * Network boundary for the app.
@@ -17,104 +20,6 @@ import {
  *      `Content-Security-Policy`) on HTML surfaces so Next.js 16 hydration
  *      scripts execute cleanly without `'unsafe-inline'` in `script-src`.
  */
-
-type HostKind = "app" | "subdomain" | "custom";
-
-const rootDomain = (
-  process.env.ROOT_DOMAIN ||
-  process.env.NEXT_PUBLIC_ROOT_DOMAIN ||
-  "localhost:3000"
-)
-  .toLowerCase()
-  .split(":")[0]!;
-
-const r2Domain = (
-  process.env.R2_PUBLIC_DOMAIN || ""
-)
-  .toLowerCase()
-  .split(":")[0]!;
-
-/**
- * Hosts that serve the application itself. `APP_HOSTS` exists so preview and
- * staging deployments do not get rewritten as customer custom domains.
- */
-const appHosts = new Set<string>([
-  rootDomain,
-  `www.${rootDomain}`,
-  `assets.${rootDomain}`,
-  "assets.localhost",
-  ...(r2Domain ? [r2Domain] : []),
-  "localhost",
-  "127.0.0.1",
-  ...(process.env.APP_HOSTS ?? "")
-    .split(",")
-    .map((host) => host.trim().toLowerCase().split(":")[0]!)
-    .filter(Boolean),
-]);
-
-export function classifyHost(rawHost: string): { kind: HostKind; value: string | null } {
-  const hostname = rawHost.toLowerCase().split(":")[0]!;
-  if (!hostname) return { kind: "app", value: null };
-
-  if (appHosts.has(hostname)) return { kind: "app", value: null };
-
-  // Customer subdomain: myapp.shipsprint.site, or myapp.localhost in dev.
-  if (hostname.endsWith(`.${rootDomain}`)) {
-    const label = hostname.slice(0, -(rootDomain.length + 1));
-    if (label) return { kind: "subdomain", value: label };
-  }
-  if (hostname.endsWith(".localhost")) {
-    const label = hostname.slice(0, -".localhost".length);
-    if (label) return { kind: "subdomain", value: label };
-  }
-
-  // Everything else is a candidate custom domain. The database lookup decides
-  // whether it exists, and Caddy's on-demand TLS `ask` endpoint independently
-  // gates certificate issuance.
-  return { kind: "custom", value: hostname };
-}
-
-/**
- * Normalizes redundant `/site` or `/site/<slug>` prefixes requested on customer
- * subdomains or custom domains.
- */
-export function stripCustomerSitePrefix(pathname: string, hostValue: string): string | null {
-  if (pathname !== "/site" && !pathname.startsWith("/site/")) {
-    return null;
-  }
-
-  let rest = pathname.slice("/site".length);
-  if (rest.startsWith("/")) {
-    rest = rest.slice(1);
-  }
-
-  if (!rest) {
-    return "/";
-  }
-
-  const segments = rest.split("/").filter(Boolean);
-  if (segments.length === 0) {
-    return "/";
-  }
-
-  const first = segments[0]!.toLowerCase();
-  const hostVal = hostValue.toLowerCase();
-
-  if (
-    first === hostVal ||
-    first === `custom:${hostVal}` ||
-    (hostVal.includes(".") && first === hostVal.split(".")[0])
-  ) {
-    segments.shift();
-  } else if (segments.length === 1 && !["privacy", "terms", "support", "imprint"].includes(first)) {
-    return "/";
-  } else if (segments.length > 1) {
-    segments.shift();
-  }
-
-  const remaining = segments.join("/");
-  return remaining ? `/${remaining}` : "/";
-}
 
 /** Paths that need a refreshed session and an auth redirect. */
 function needsAuth(pathname: string) {

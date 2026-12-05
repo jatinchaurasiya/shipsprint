@@ -14,7 +14,7 @@ import { generateSchemaOrgJsonLd, safeJsonLdStringify } from "@/lib/ai-discovery
 import Link from "next/link";
 import { Eye } from "lucide-react";
 import { headers } from "next/headers";
-import { classifyHost } from "@/proxy";
+import { classifyHost } from "@/lib/host";
 
 interface SitePageProps {
   params: Promise<{ slug: string }>;

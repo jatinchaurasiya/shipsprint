@@ -781,7 +781,7 @@ export function EditorPanel({
                     type="file"
                     ref={logoInputRef}
                     onChange={handleLogoSelect}
-                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
                     className="hidden"
                     aria-hidden="true"
                   />

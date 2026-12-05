@@ -1007,7 +1007,7 @@ export const SiteRenderer = React.memo(function SiteRenderer({
                       <div className="mb-4 overflow-hidden rounded-2xl border border-zinc-100 dark:border-zinc-800">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src={post.cover_image_url}
+                          src={normalizeImageUrl(post.cover_image_url)}
                           alt={post.title}
                           className="h-44 w-full object-cover transition-transform duration-300 group-hover:scale-105"
                         />

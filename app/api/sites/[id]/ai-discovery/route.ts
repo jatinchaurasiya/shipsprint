@@ -2,11 +2,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { logger } from "@/lib/logger";
-import { canUseAiDiscovery } from "@/lib/plans";
 import {
   firstIssue,
+  isValidUuid,
   updateAiDiscoverySchema,
 } from "@/lib/validation";
+import { canUseAiDiscovery, extractPlanFromRelation } from "@/lib/plans";
 import {
   generateDeterministicAiSummary,
   generateSchemaOrgJsonLd,
@@ -20,8 +21,11 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
+  if (!isValidUuid(id)) {
+    return NextResponse.json({ error: "Invalid site ID." }, { status: 400 });
+  }
   try {
-    const { id } = await params;
     const supabase = await createClient();
 
     const {
@@ -52,9 +56,7 @@ export async function GET(
       .eq("id", user.id)
       .single();
 
-    const plan: Plan | null = (Array.isArray(profile?.plans)
-      ? profile?.plans[0]
-      : profile?.plans) || null;
+    const plan: Plan | null = extractPlanFromRelation(profile?.plans);
 
     const isPro = canUseAiDiscovery(plan);
 
@@ -111,6 +113,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  if (!isValidUuid(id)) {
+    return NextResponse.json({ error: "Invalid site ID." }, { status: 400 });
+  }
   try {
     const supabase = await createClient();
 
@@ -144,9 +149,7 @@ export async function PUT(
       .eq("id", user.id)
       .single();
 
-    const plan: Plan | null = (Array.isArray(profile?.plans)
-      ? profile?.plans[0]
-      : profile?.plans) || null;
+    const plan: Plan | null = extractPlanFromRelation(profile?.plans);
 
     if (!canUseAiDiscovery(plan)) {
       return NextResponse.json(
@@ -194,8 +197,12 @@ export async function PUT(
       .single();
 
     if (updateError || !updatedSite) {
+      logger.error("ai discovery update failed", {
+        site_id: id,
+        detail: updateError?.message ?? "no updated row returned",
+      });
       return NextResponse.json(
-        { error: updateError?.message || "Failed to update discoverability settings." },
+        { error: "Failed to update discoverability settings." },
         { status: 500 }
       );
     }

@@ -9,6 +9,7 @@ import Link from "next/link";
 import { MarkdownViewer } from "@/components/renderer/markdown-viewer";
 import { MadeWithShipSprintBadge } from "@/components/ui/made-with-shipsprint-badge";
 import { formatUtcDate } from "@/lib/editor";
+import { normalizeImageUrl } from "@/lib/storage/image-url";
 import {
   ArrowLeft,
   Mail,
@@ -157,7 +158,7 @@ export function PageRenderer({
               <div className="mt-6 overflow-hidden rounded-2xl border border-zinc-200 shadow-sm dark:border-zinc-800">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={page.cover_image_url}
+                  src={normalizeImageUrl(page.cover_image_url)}
                   alt={page.title}
                   className="w-full max-h-[420px] object-cover"
                 />

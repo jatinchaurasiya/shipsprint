@@ -47,6 +47,15 @@ export function SubscribersDialog({
     onCountChangeRef.current = onCountChange;
   }, [onCountChange]);
 
+  const copiedAllTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copiedSingleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (copiedAllTimerRef.current) clearTimeout(copiedAllTimerRef.current);
+      if (copiedSingleTimerRef.current) clearTimeout(copiedSingleTimerRef.current);
+    };
+  }, []);
+
   useEffect(() => {
     if (!isOpen || !siteId) return;
     let cancelled = false;
@@ -101,25 +110,44 @@ export function SubscribersDialog({
     return subscribers.filter((s) => s.email.toLowerCase().includes(q));
   }, [subscribers, search]);
 
-  const handleCopyAll = () => {
+  const handleCopyAll = async () => {
     if (subscribers.length === 0) return;
+    if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
+      setError("Clipboard access is unavailable in this browser context.");
+      return;
+    }
     const allEmails = subscribers.map((s) => s.email).join(", ");
-    navigator.clipboard.writeText(allEmails);
-    setCopiedAll(true);
-    setTimeout(() => setCopiedAll(false), 2000);
+    try {
+      await navigator.clipboard.writeText(allEmails);
+      setCopiedAll(true);
+      if (copiedAllTimerRef.current) clearTimeout(copiedAllTimerRef.current);
+      copiedAllTimerRef.current = setTimeout(() => setCopiedAll(false), 2000);
+    } catch {
+      setError("Unable to copy to clipboard. You can still export CSV.");
+    }
   };
 
-  const handleCopySingle = (email: string) => {
-    navigator.clipboard.writeText(email);
-    setCopiedEmail(email);
-    setTimeout(() => setCopiedEmail(null), 2000);
+  const handleCopySingle = async (email: string) => {
+    if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
+      setError("Clipboard access is unavailable in this browser context.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(email);
+      setCopiedEmail(email);
+      if (copiedSingleTimerRef.current) clearTimeout(copiedSingleTimerRef.current);
+      copiedSingleTimerRef.current = setTimeout(() => setCopiedEmail(null), 2000);
+    } catch {
+      setError("Unable to copy email to clipboard.");
+    }
   };
 
   const handleDelete = async (subscriberId: string) => {
     setDeletingId(subscriberId);
+    setError(null);
     try {
       const res = await fetch(
-        `/api/sites/${siteId}/subscribers?subscriber_id=${subscriberId}`,
+        `/api/sites/${encodeURIComponent(siteId)}/subscribers?subscriber_id=${encodeURIComponent(subscriberId)}`,
         { method: "DELETE" }
       );
       if (!res.ok) {
@@ -128,9 +156,9 @@ export function SubscribersDialog({
       }
       const updated = subscribers.filter((s) => s.id !== subscriberId);
       setSubscribers(updated);
-      onCountChange?.(updated.length);
+      onCountChangeRef.current?.(updated.length);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to remove subscriber.");
+      setError(err instanceof Error ? err.message : "Failed to remove subscriber.");
     } finally {
       setDeletingId(null);
     }

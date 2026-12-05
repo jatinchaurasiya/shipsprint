@@ -301,7 +301,7 @@ describe("Medium hardening — Domains host blocklist & DNS check throttling", (
               eq: () => ({
                 maybeSingle: async () => ({
                   data: {
-                    id: "site_1",
+                    id: "33333333-3333-4333-8333-333333333333",
                     custom_domain: "mybrand.com",
                     user_id: "u_dom_1",
                   },
@@ -332,7 +332,7 @@ describe("Medium hardening — Domains host blocklist & DNS check throttling", (
       return {};
     });
 
-    const req = new NextRequest("http://localhost:3000/api/domains?site_id=site_1");
+    const req = new NextRequest("http://localhost:3000/api/domains?site_id=33333333-3333-4333-8333-333333333333");
     const res = await domainGET(req);
     const body = await res.json();
 

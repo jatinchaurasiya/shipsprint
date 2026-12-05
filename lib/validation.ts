@@ -514,6 +514,11 @@ export const clientErrorReportSchema = z
 
 export type ValidatedClientErrorReport = z.infer<typeof clientErrorReportSchema>;
 
+/** Strict UUID format guard for route path and query parameters before DB queries. */
+export function isValidUuid(value: unknown): value is string {
+  return typeof value === "string" && z.uuid().safeParse(value).success;
+}
+
 /** Flattens Zod issues into a single client-safe message. */
 export function firstIssue(error: z.ZodError): string {
   const issue = error.issues[0];

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { logger } from "@/lib/logger";
 import { sanitizeCsvCell } from "@/lib/csv";
+import { isValidUuid } from "@/lib/validation";
 
 interface RouteProps {
   params: Promise<{ id: string }>;
@@ -19,6 +20,9 @@ interface RouteProps {
  */
 export async function GET(request: NextRequest, { params }: RouteProps) {
   const { id: siteId } = await params;
+  if (!isValidUuid(siteId)) {
+    return NextResponse.json({ error: "Invalid site ID." }, { status: 400 });
+  }
   const supabase = await createClient();
 
   const {
@@ -119,11 +123,14 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
 
 export async function DELETE(request: NextRequest, { params }: RouteProps) {
   const { id: siteId } = await params;
-  const subscriberId = request.nextUrl.searchParams.get("subscriber_id");
+  if (!isValidUuid(siteId)) {
+    return NextResponse.json({ error: "Invalid site ID." }, { status: 400 });
+  }
 
-  if (!subscriberId) {
+  const subscriberId = request.nextUrl.searchParams.get("subscriber_id");
+  if (!isValidUuid(subscriberId)) {
     return NextResponse.json(
-      { error: "Missing subscriber_id query parameter" },
+      { error: "Invalid subscriber_id query parameter." },
       { status: 400 }
     );
   }

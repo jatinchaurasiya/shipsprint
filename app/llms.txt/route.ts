@@ -1,6 +1,6 @@
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 import { NextResponse, type NextRequest } from "next/server";
-import { classifyHost } from "@/proxy";
+import { classifyHost } from "@/lib/host";
 import { requestHost } from "@/lib/sitemap";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolvePublicSite } from "@/lib/site-lookup";

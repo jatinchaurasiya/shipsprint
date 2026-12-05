@@ -18,7 +18,11 @@ import { z } from "zod";
 const bodySchema = z.object({ plan_id: z.enum(["basic", "pro"]) });
 
 export async function POST(request: NextRequest) {
-  if (process.env.NODE_ENV === "production") {
+  if (
+    process.env.NODE_ENV === "production" ||
+    process.env.ALLOW_DEV_SIMULATE_UPGRADE !== "true" ||
+    process.env.DODO_PAYMENTS_ENVIRONMENT === "live_mode"
+  ) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
@@ -39,10 +43,22 @@ export async function POST(request: NextRequest) {
   }
 
   const admin = createAdminClient();
-  await admin
+  const { error: updateError } = await admin
     .from("profiles")
     .update({ plan_id: parsed.data.plan_id })
     .eq("id", user.id);
+
+  if (updateError) {
+    logger.error("simulated plan change failed", {
+      user_id: user.id,
+      plan_id: parsed.data.plan_id,
+      error: updateError.message,
+    });
+    return NextResponse.json(
+      { error: "Failed to update plan" },
+      { status: 500 }
+    );
+  }
 
   logger.warn("simulated plan change via dev route", {
     user_id: user.id,

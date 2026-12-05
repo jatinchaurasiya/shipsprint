@@ -56,7 +56,7 @@ function setupSupabaseForScan(options: {
             eq: () => ({
               single: async () => ({
                 data: {
-                  id: "site_pro_1",
+                  id: "22222222-2222-4222-8222-222222222222",
                   user_id: "user_pro_1",
                   slug: "focusflow",
                   custom_domain: options.customDomain,
@@ -196,10 +196,10 @@ describe("HIGH-3 — POST /api/sites/[id]/ai-discovery/scan SSRF & fetch hardeni
       verificationStatus: "pending_dns",
     });
 
-    const req = new NextRequest("http://localhost:3000/api/sites/site_pro_1/ai-discovery/scan", {
+    const req = new NextRequest("http://localhost:3000/api/sites/22222222-2222-4222-8222-222222222222/ai-discovery/scan", {
       method: "POST",
     });
-    const res = await POST(req, { params: Promise.resolve({ id: "site_pro_1" }) });
+    const res = await POST(req, { params: Promise.resolve({ id: "22222222-2222-4222-8222-222222222222" }) });
 
     expect(res.status).toBe(403);
     expect(mockFetch).not.toHaveBeenCalled();
@@ -212,10 +212,10 @@ describe("HIGH-3 — POST /api/sites/[id]/ai-discovery/scan SSRF & fetch hardeni
     });
     lookupMock.mockResolvedValue([{ address: "169.254.169.254", family: 4 }]);
 
-    const req = new NextRequest("http://localhost:3000/api/sites/site_pro_1/ai-discovery/scan", {
+    const req = new NextRequest("http://localhost:3000/api/sites/22222222-2222-4222-8222-222222222222/ai-discovery/scan", {
       method: "POST",
     });
-    const res = await POST(req, { params: Promise.resolve({ id: "site_pro_1" }) });
+    const res = await POST(req, { params: Promise.resolve({ id: "22222222-2222-4222-8222-222222222222" }) });
 
     expect(res.status).toBe(400);
     expect(mockFetch).not.toHaveBeenCalled();
@@ -229,10 +229,10 @@ describe("HIGH-3 — POST /api/sites/[id]/ai-discovery/scan SSRF & fetch hardeni
     lookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
     mockFetch.mockResolvedValue(new Response("ok", { status: 200 }));
 
-    const req = new NextRequest("http://localhost:3000/api/sites/site_pro_1/ai-discovery/scan", {
+    const req = new NextRequest("http://localhost:3000/api/sites/22222222-2222-4222-8222-222222222222/ai-discovery/scan", {
       method: "POST",
     });
-    const res = await POST(req, { params: Promise.resolve({ id: "site_pro_1" }) });
+    const res = await POST(req, { params: Promise.resolve({ id: "22222222-2222-4222-8222-222222222222" }) });
 
     expect(res.status).toBe(200);
     expect(mockFetch).toHaveBeenCalledTimes(3);

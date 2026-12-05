@@ -184,7 +184,7 @@ export function LogoManager({
             <input
               type="file"
               ref={appIconRef}
-              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              accept="image/png,image/jpeg,image/webp,image/gif"
               onChange={handleAppIconFile}
               className="hidden"
             />
@@ -235,7 +235,7 @@ export function LogoManager({
             <input
               type="file"
               ref={brandLogoRef}
-              accept="image/png,image/jpeg,image/svg+xml,image/webp"
+              accept="image/png,image/jpeg,image/webp,image/gif"
               onChange={handleBrandLogoFile}
               className="hidden"
             />

@@ -2,7 +2,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { logger } from "@/lib/logger";
-import { canUseAiDiscovery } from "@/lib/plans";
+import { isValidUuid } from "@/lib/validation";
+import { canUseAiDiscovery, extractPlanFromRelation } from "@/lib/plans";
 import { rateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import { clientKey } from "@/lib/request";
 import { assertPublicHostname } from "@/lib/ssrf";
@@ -18,6 +19,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  if (!isValidUuid(id)) {
+    return NextResponse.json({ error: "Invalid site ID." }, { status: 400 });
+  }
   try {
     const supabase = await createClient();
 
@@ -66,9 +70,7 @@ export async function POST(
       .eq("id", user.id)
       .single();
 
-    const plan: Plan | null = (Array.isArray(profile?.plans)
-      ? profile?.plans[0]
-      : profile?.plans) || null;
+    const plan: Plan | null = extractPlanFromRelation(profile?.plans);
 
     if (!canUseAiDiscovery(plan)) {
       return NextResponse.json(

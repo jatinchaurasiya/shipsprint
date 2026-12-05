@@ -1,7 +1,7 @@
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 import type { MetadataRoute } from "next";
 import { headers } from "next/headers";
-import { classifyHost } from "@/proxy";
+import { classifyHost } from "@/lib/host";
 import { requestHost } from "@/lib/sitemap";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolvePublicSite } from "@/lib/site-lookup";

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { logger } from "@/lib/logger";
+import { extractPlanFromRelation, FREE_PLAN } from "@/lib/plans";
 import type { Plan, Site } from "@/types/database";
 
 /**
@@ -30,19 +31,8 @@ import type { Plan, Site } from "@/types/database";
  * degrades to the free plan and is logged.
  */
 
-/** The plan assumed when the owner's profile or plan cannot be read. */
-export const FREE_PLAN: Plan = {
-  id: "free",
-  name: "Free",
-  tagline: "",
-  site_limit: 1,
-  has_branding: true,
-  has_custom_domain: false,
-  has_analytics_dashboard: false,
-  has_email_capture: true,
-  sort_order: 0,
-  is_active: true,
-};
+/** The authoritative Free-tier fallback exported from `lib/plans.ts`. */
+export { FREE_PLAN };
 
 /**
  * The client the lookup runs against. Typed as the real Supabase client so the
@@ -116,10 +106,7 @@ async function resolveOwnerPlan(
 
   const profile = data as { plans?: Plan | Plan[] | null } | null;
 
-  // PostgREST returns an embedded to-many resource as an array. The profile ->
-  // plans relationship is many-to-one, so this should be a single object; the
-  // array branch keeps a schema change from crashing the render.
-  const plan = Array.isArray(profile?.plans) ? profile?.plans[0] : profile?.plans;
+  const plan = extractPlanFromRelation(profile?.plans);
 
   if (error || !plan) {
     logger.warn("owner plan unavailable, falling back to the free plan", {

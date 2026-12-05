@@ -28,6 +28,14 @@ export const FREE_PLAN: Plan = {
   is_active: true,
 };
 
+/** Normalizes a PostgREST embedded `plans` relation (object or 1-element array). */
+export function extractPlanFromRelation(
+  embedded: Plan | Plan[] | null | undefined
+): Plan | null {
+  if (!embedded) return null;
+  return Array.isArray(embedded) ? (embedded[0] ?? null) : embedded;
+}
+
 /**
  * Free-tier email capture cap. Enforced by a database trigger (the durable
  * boundary, even for direct SQL inserts), by `POST /api/subscribe` (so the

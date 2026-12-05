@@ -9,6 +9,7 @@ import {
   createDomainSchema,
   deleteDomainSchema,
   firstIssue,
+  isValidUuid,
 } from "@/lib/validation";
 import {
   dnsInstructions,
@@ -85,9 +86,9 @@ export async function GET(request: NextRequest) {
   }
 
   const siteId = request.nextUrl.searchParams.get("site_id");
-  if (!siteId) {
+  if (!isValidUuid(siteId)) {
     return NextResponse.json(
-      { error: "site_id is required" },
+      { error: "site_id must be a valid UUID" },
       { status: 400 }
     );
   }

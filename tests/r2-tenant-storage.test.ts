@@ -259,7 +259,7 @@ describe("HIGH-1 — Tenant-scoped R2 object keys & IDOR protection", () => {
                 eq: () => ({
                   single: async () => ({
                     data: {
-                      id: "site_to_delete",
+                      id: "11111111-1111-4111-8111-111111111111",
                       user_id: ownerId,
                       content: {
                         brand: {
@@ -317,11 +317,11 @@ describe("HIGH-1 — Tenant-scoped R2 object keys & IDOR protection", () => {
       };
     });
 
-    const req = new NextRequest("http://localhost:3000/api/sites/site_to_delete", {
+    const req = new NextRequest("http://localhost:3000/api/sites/11111111-1111-4111-8111-111111111111", {
       method: "DELETE",
     });
     const res = await DELETE(req, {
-      params: Promise.resolve({ id: "site_to_delete" }),
+      params: Promise.resolve({ id: "11111111-1111-4111-8111-111111111111" }),
     });
 
     // Give the async best-effort cleanup microtask a turn to settle.

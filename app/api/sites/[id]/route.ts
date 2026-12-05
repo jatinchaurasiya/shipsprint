@@ -4,6 +4,7 @@ import { logger } from "@/lib/logger";
 import {
   MAX_CONTENT_BYTES,
   firstIssue,
+  isValidUuid,
   updateSiteSchema,
   type ValidatedSiteContent,
 } from "@/lib/validation";
@@ -18,8 +19,11 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
+  if (!isValidUuid(id)) {
+    return NextResponse.json({ error: "Invalid site ID." }, { status: 400 });
+  }
   try {
-    const { id } = await params;
     const supabase = await createClient();
 
     const {
@@ -46,8 +50,9 @@ export async function GET(
 
     return NextResponse.json({ site });
   } catch (error) {
+    logger.exception("site fetch failed", error, { site_id: id });
     return NextResponse.json(
-      { error: (error instanceof Error ? error.message : undefined) || "Internal server error" },
+      { error: "Failed to load landing page." },
       { status: 500 }
     );
   }
@@ -58,6 +63,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  if (!isValidUuid(id)) {
+    return NextResponse.json({ error: "Invalid site ID." }, { status: 400 });
+  }
   try {
     const supabase = await createClient();
 
@@ -140,8 +148,9 @@ export async function PUT(
       .single();
 
     if (updateError) {
+      logger.error("site update failed", { site_id: id, detail: updateError.message });
       return NextResponse.json(
-        { error: updateError.message || "Failed to update landing page." },
+        { error: "Failed to update landing page." },
         { status: 500 }
       );
     }
@@ -161,6 +170,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  if (!isValidUuid(id)) {
+    return NextResponse.json({ error: "Invalid site ID." }, { status: 400 });
+  }
   try {
     const supabase = await createClient();
 
@@ -197,8 +209,9 @@ export async function DELETE(
       .eq("user_id", user.id);
 
     if (deleteError) {
+      logger.error("site delete failed", { site_id: id, detail: deleteError.message });
       return NextResponse.json(
-        { error: deleteError.message || "Failed to delete landing page." },
+        { error: "Failed to delete landing page." },
         { status: 500 }
       );
     }

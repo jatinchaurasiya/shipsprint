@@ -329,6 +329,10 @@ export async function POST(request: NextRequest) {
       );
 
       if (subscriptionId) {
+        if (!/^[a-zA-Z0-9_-]{1,128}$/.test(subscriptionId)) {
+          throw new Error("Invalid subscription_id format in billing webhook payload");
+        }
+
         assertNoDbError(
           await admin.from("subscriptions").upsert(
             {
@@ -387,6 +391,10 @@ export async function POST(request: NextRequest) {
 
     if (eventType === "subscription.cancelled") {
       if (subscriptionId) {
+        if (!/^[a-zA-Z0-9_-]{1,128}$/.test(subscriptionId)) {
+          throw new Error("Invalid subscription_id format in billing webhook payload");
+        }
+
         assertNoDbError(
           await admin
             .from("subscriptions")
