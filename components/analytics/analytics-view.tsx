@@ -12,7 +12,7 @@ import type {
   AnalyticsCtaRow,
 } from "@/types/database";
 import type { AnalyticsPeriod } from "@/app/(dashboard)/dashboard/analytics/page";
-import { resolveCtaStore, getChartTickIndices } from "@/lib/analytics";
+import { aggregateAnalytics, getChartTickIndices } from "@/lib/analytics";
 import {
   TrendingUp,
   MousePointerClick,
@@ -36,6 +36,10 @@ interface AnalyticsViewProps {
   ctaBreakdown: AnalyticsCtaRow[];
   plan: Plan;
   initialPeriod?: AnalyticsPeriod;
+  /** UTC day the server queried from; "" when analytics is unavailable. */
+  windowStart?: string;
+  /** Days the server queried (already clamped per plan). */
+  windowDays?: number;
 }
 
 export function AnalyticsView({
@@ -45,6 +49,8 @@ export function AnalyticsView({
   ctaBreakdown,
   plan,
   initialPeriod = "30d",
+  windowStart = "",
+  windowDays = 0,
 }: AnalyticsViewProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -100,132 +106,36 @@ export function AnalyticsView({
     return ctaBreakdown.filter((r) => r.site_id === selectedSiteId);
   }, [ctaBreakdown, selectedSiteId]);
 
-  // Aggregate metrics from SQL views with UTC timezone alignment
+  // Aggregate metrics from SQL views with UTC timezone alignment.
+  // M3: the math lives in lib/analytics.ts so this view and the tests share
+  // one implementation, the day axis comes from the server's actual query
+  // window, and the store split divides by its own total.
   const metrics = useMemo(() => {
-    let mobile = 0;
-    let tablet = 0;
-    let desktop = 0;
+    const numDays =
+      windowDays > 0
+        ? windowDays
+        : effectivePeriod === "7d"
+          ? 7
+          : effectivePeriod === "90d"
+            ? 90
+            : 30;
 
-    const numDays = effectivePeriod === "7d" ? 7 : effectivePeriod === "90d" ? 90 : 30;
-
-    // Generate dailyMap in pure UTC to match database (created_at at time zone 'utc')::date
-    const dailyMap: Record<string, { views: number; clicks: number }> = {};
-    const now = new Date();
-    const todayUTC = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-    );
-    for (let i = numDays - 1; i >= 0; i--) {
-      const d = new Date(todayUTC.getTime() - i * 24 * 60 * 60 * 1000);
-      const key = d.toISOString().slice(0, 10);
-      dailyMap[key] = { views: 0, clicks: 0 };
-    }
-
-    filteredSummary.forEach((row) => {
-      const dayKey = typeof row.day === "string" ? row.day.slice(0, 10) : "";
-      if (dayKey && dailyMap[dayKey]) {
-        const views = Number(row.page_views) || 0;
-        const clicks = Number(row.button_clicks) || 0;
-        dailyMap[dayKey].views += views;
-        dailyMap[dayKey].clicks += clicks;
-
-        mobile += Number(row.mobile) || 0;
-        tablet += Number(row.tablet) || 0;
-        desktop += Number(row.desktop) || 0;
-      }
+    return aggregateAnalytics({
+      dailySummary: filteredSummary,
+      sources: filteredSources,
+      cta: filteredCta,
+      windowStart,
+      windowDays: numDays,
+      period: effectivePeriod,
     });
-
-// Store button clicks: Apple App Store vs Google Play.
-    //
-    // The store comes from the view's `store` column, which also attributes the
-    // legacy `nav_download` events by the destination they opened. Matching the
-    // button type here instead filed every header download click under "Other
-    // Buttons" — see lib/analytics.ts.
-    let appStoreClicks = 0;
-    let playStoreClicks = 0;
-    let otherClicks = 0;
-
-    filteredCta.forEach((cta) => {
-      const dayKey = typeof cta.day === "string" ? cta.day.slice(0, 10) : "";
-      if (dayKey && !dailyMap[dayKey]) return;
-
-      const clicks = Number(cta.clicks) || 0;
-      const store = resolveCtaStore(cta);
-
-      if (store === "apple") {
-        appStoreClicks += clicks;
-      } else if (store === "google") {
-        playStoreClicks += clicks;
-      } else {
-        otherClicks += clicks;
-      }
-    });
-
-    // Top Referrers with clean grouping
-    const refMap: Record<string, number> = {};
-    filteredSources.forEach((src) => {
-      const dayKey = typeof src.day === "string" ? src.day.slice(0, 10) : "";
-      if (!dayKey || !dailyMap[dayKey]) return;
-
-      const rawRef = (src.source || "").trim();
-      const ref =
-        rawRef.toLowerCase() === "direct" || !rawRef ? "Direct" : rawRef;
-      refMap[ref] = (refMap[ref] || 0) + (Number(src.views) || 0);
-    });
-
-    const topReferrers = Object.entries(refMap)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5);
-
-    const timeline = Object.entries(dailyMap).map(([date, data]) => ({
-      date,
-      label: new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
-        timeZone: "UTC",
-        weekday: effectivePeriod === "7d" ? "short" : undefined,
-        month: "numeric",
-        day: "numeric",
-      }),
-      shortLabel: new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
-        timeZone: "UTC",
-        weekday: effectivePeriod === "7d" ? "short" : undefined,
-        month: effectivePeriod === "7d" ? undefined : "numeric",
-        day: effectivePeriod === "7d" ? undefined : "numeric",
-      }),
-      fullDate: new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
-        timeZone: "UTC",
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      }),
-      views: data.views,
-      clicks: data.clicks,
-    }));
-
-    // Guaranteed mathematical identity: top cards strictly equal timeline sums
-    const pageViews = timeline.reduce((acc, d) => acc + d.views, 0);
-    const buttonClicks = timeline.reduce((acc, d) => acc + d.clicks, 0);
-
-    const ctr =
-      pageViews > 0 ? ((buttonClicks / pageViews) * 100).toFixed(1) : "0.0";
-
-    const maxDayViews = Math.max(
-      1,
-      ...timeline.map((d) => Math.max(d.views, d.clicks))
-    );
-
-    return {
-      pageViews,
-      buttonClicks,
-      appStoreClicks,
-      playStoreClicks,
-      otherClicks,
-      ctr,
-      devices: { mobile, tablet, desktop },
-      topReferrers,
-      timeline,
-      maxDayViews,
-    };
-  }, [filteredSummary, filteredSources, filteredCta, effectivePeriod]);
+  }, [
+    filteredSummary,
+    filteredSources,
+    filteredCta,
+    effectivePeriod,
+    windowStart,
+    windowDays,
+  ]);
 
   const periodLabel =
     effectivePeriod === "7d" ? "Last 7 days" : effectivePeriod === "90d" ? "Last 90 days" : "Last 30 days";
@@ -409,7 +319,7 @@ export function AnalyticsView({
                 </div>
               </div>
               <div className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-                {metrics.buttonClicks.toLocaleString()}
+                {metrics.storeClicks.toLocaleString()}
               </div>
               <div className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1 font-medium">
                 <span>App Store &amp; Google Play clicks</span>
@@ -630,7 +540,7 @@ export function AnalyticsView({
                   App Store vs. Google Play download intent
                 </p>
 
-                {metrics.buttonClicks === 0 ? (
+                {metrics.splitTotal === 0 ? (
                   <div className="text-center py-8 text-xs text-zinc-500">
                     No store downloads recorded in this window.
                   </div>
@@ -639,7 +549,7 @@ export function AnalyticsView({
                     {/* iOS App Store */}
                     {(() => {
                       const pct = Math.round(
-                        (metrics.appStoreClicks / metrics.buttonClicks) * 100
+                        (metrics.appStoreClicks / metrics.splitTotal) * 100
                       );
                       return (
                         <div className="space-y-1.5">
@@ -665,7 +575,7 @@ export function AnalyticsView({
                     {/* Google Play */}
                     {(() => {
                       const pct = Math.round(
-                        (metrics.playStoreClicks / metrics.buttonClicks) * 100
+                        (metrics.playStoreClicks / metrics.splitTotal) * 100
                       );
                       return (
                         <div className="space-y-1.5">
@@ -691,7 +601,7 @@ export function AnalyticsView({
                     {/* Other Buttons / Custom Links if any */}
                     {metrics.otherClicks > 0 && (() => {
                       const pct = Math.round(
-                        (metrics.otherClicks / metrics.buttonClicks) * 100
+                        (metrics.otherClicks / metrics.splitTotal) * 100
                       );
                       return (
                         <div className="space-y-1.5">

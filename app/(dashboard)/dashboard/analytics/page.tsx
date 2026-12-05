@@ -61,6 +61,11 @@ export default async function AnalyticsPage({ searchParams }: PageProps) {
   let dailySummary: AnalyticsDailyRow[] = [];
   let sources: AnalyticsSourceRow[] = [];
   let ctaBreakdown: AnalyticsCtaRow[] = [];
+  // The exact UTC window the queries below use. Passed to the view so the
+  // chart axis is built from the same days as the database (M3b) instead of
+  // from the client's clock.
+  let windowStart = "";
+  let windowDays = 0;
 
   // Query SQL views using the user's authenticated client (security_invoker).
   // Basic and Pro both get analytics (H3): Basic is limited to a 7-day window,
@@ -77,6 +82,8 @@ export default async function AnalyticsPage({ searchParams }: PageProps) {
     const cutoffDate = new Date();
     cutoffDate.setUTCDate(cutoffDate.getUTCDate() - (numDays - 1));
     const cutoffStr = cutoffDate.toISOString().slice(0, 10);
+    windowStart = cutoffStr;
+    windowDays = numDays;
 
     const [summaryRes, sourcesRes, ctaRes] = await Promise.all([
       supabase
@@ -112,6 +119,8 @@ export default async function AnalyticsPage({ searchParams }: PageProps) {
       ctaBreakdown={ctaBreakdown}
       plan={plan}
       initialPeriod={period}
+      windowStart={windowStart}
+      windowDays={windowDays}
     />
   );
 }

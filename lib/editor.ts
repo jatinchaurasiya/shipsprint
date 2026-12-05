@@ -199,6 +199,29 @@ export function parseReleaseNotes(raw: string): string[] {
     .filter(Boolean);
 }
 
+/**
+ * Formats a stored date for display in UTC, with a fallback for invalid input.
+ *
+ * M3c: the renderers called `toLocaleDateString` without a `timeZone`, so the
+ * server (UTC) and the client (local time) could disagree on the calendar day
+ * near midnight and trigger a hydration mismatch. The date in the database is
+ * UTC, so the display is too. Shared by the public renderers.
+ */
+export function formatUtcDate(
+  rawDate: string | null | undefined,
+  fallback = "Recently published"
+): string {
+  if (!rawDate) return fallback;
+  const date = new Date(rawDate);
+  if (Number.isNaN(date.getTime())) return fallback;
+  return date.toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
 export const BLANK_RELEASE: ReleaseInfo = {
   eyebrow: "",
   title: "",

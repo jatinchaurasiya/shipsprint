@@ -9,6 +9,7 @@ import { getFeatureIcon } from "@/lib/icons";
 import { AppStoreBadge, GooglePlayBadge, TestFlightBadge } from "@/components/ui/store-badges";
 import { MadeWithShipSprintBadge } from "@/components/ui/made-with-shipsprint-badge";
 import { normalizeImageUrl } from "@/lib/storage/image-url";
+import { formatUtcDate } from "@/lib/editor";
 
 interface SiteRendererProps {
   content: SiteContent;
@@ -993,13 +994,7 @@ export const SiteRenderer = React.memo(function SiteRenderer({
             {publishedBlogPosts.slice(0, 6).map((post) => {
               const postWordCount = (post.content_markdown || "").trim().split(/\s+/).length;
               const postReadingTime = post.reading_time_minutes || Math.max(1, Math.ceil(postWordCount / 200));
-              const postDate = post.published_date || post.updated_at
-                ? new Date(post.published_date || post.updated_at || "").toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  })
-                : "Recently published";
+              const postDate = formatUtcDate(post.published_date || post.updated_at);
 
               return (
                 <a

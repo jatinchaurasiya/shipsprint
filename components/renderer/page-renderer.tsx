@@ -8,6 +8,7 @@ import { safeHref } from "@/lib/validation";
 import Link from "next/link";
 import { MarkdownViewer } from "@/components/renderer/markdown-viewer";
 import { MadeWithShipSprintBadge } from "@/components/ui/made-with-shipsprint-badge";
+import { formatUtcDate } from "@/lib/editor";
 import {
   ArrowLeft,
   Mail,
@@ -47,15 +48,8 @@ export function PageRenderer({
   const readingTime =
     page.reading_time_minutes || Math.max(1, Math.ceil(wordCount / 200));
 
-  // Date formatting
-  const rawDate = page.published_date || page.updated_at || "";
-  const displayDate = rawDate
-    ? new Date(rawDate).toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      })
-    : "Recently published";
+  // Date formatting (UTC + invalid-date guard, M3c)
+  const displayDate = formatUtcDate(page.published_date || page.updated_at);
 
   const storeLinks = content?.store_links || {};
   const hasAppStore = Boolean(storeLinks.app_store_url);
