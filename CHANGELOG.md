@@ -695,6 +695,47 @@ probe 0. 509 unit tests, typecheck, lint, build, db:validate all pass.
 
 ---
 
+## H12 — Complete legal pages (imprint, DMCA, privacy, terms)
+
+**Severity:** HIGH · **Audit ref:** `audit/H12-legal-pages.md`
+
+The imprint identified only a trading label, there was no DMCA procedure, the
+privacy policy lacked controller/legal bases/transfers/retention/complaint
+rights, and the terms had no governing law, severability, or appeal process.
+
+- **`lib/legal-entity.ts`** is now the single source of identity (operator,
+  entity description, contacts, governing law, dates). The imprint, privacy,
+  terms, and footer render from it, so a value cannot drift between pages.
+- **Imprint:** names Jatin Chaurasiya as an independent developer (sole
+  proprietor) trading as ShipSprint Operations, country India, responsible
+  person, and states plainly that no company or VAT/GST number is held.
+  Country-only postal address by the operator's choice; the page says a full
+  address will be published when registered. support@ and legal@ are the only
+  contacts (privacy@ removed).
+- **DMCA (Terms §7):** designated agent, the six §512(c)(3) notice elements,
+  counter-notification with jurisdiction consent, the 10–14 business-day
+  restore window, and repeat-infringer termination.
+- **Privacy:** controller identity and processor role for customer-site data,
+  Art. 6 legal bases, sub-processors, transfers with SCC/DPF safeguards,
+  per-category retention (90-day analytics prune, 180-day consent cookie,
+  7-day intents, 30-day deletion), supervisory-authority complaint right,
+  children, security and 72-hour breach handling. The cookie section is
+  accurate after H4: GTM/Google may set cookies only after consent.
+- **Terms:** governing law and jurisdiction (India) with mandatory consumer
+  rights preserved, entire agreement, severability, no waiver, suspension
+  notice + 10-business-day appeal, liability cap with consumer carve-outs,
+  indemnity.
+- **Real-world audit finding:** the EU ODR platform was discontinued on
+  20 July 2025, so the old link was stale. The imprint now says so and links
+  the current national ADR body list; the terms no longer promise it.
+
+Verified: 18 new H12 regression tests (plus the H4 policy tests), typecheck,
+lint, production build, and all three routes render HTTP 200. A lawyer review,
+a full postal address, and US Copyright Office agent registration remain
+non-code follow-ups.
+
+---
+
 ## Starting state
 
 `node_modules` had never been installed. There was no `.env` file, no

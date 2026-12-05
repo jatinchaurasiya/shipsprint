@@ -80,7 +80,7 @@ export function SiteFooter() {
           {/* Office / contact — real addresses from the imprint */}
           <div className="min-w-0 md:col-span-3">
             <p className="text-[11px] font-semibold tracking-widest text-zinc-400 uppercase">
-              Our office
+              Contact
             </p>
             <ul className="mt-4 space-y-2.5 text-sm">
               <li>

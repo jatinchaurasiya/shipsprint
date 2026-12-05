@@ -2,11 +2,16 @@ import Link from "next/link";
 import { ShipSprintLogo } from "@/components/brand/logo";
 import { ArrowLeft, Building2 } from "lucide-react";
 import type { Metadata } from "next";
+import { CONTACT_MAILTO, LEGAL_ENTITY } from "@/lib/legal-entity";
 
 export const metadata: Metadata = {
   title: "Imprint / Legal Notice — ShipSprint",
-  description: "Provider identification and legal notice for ShipSprint.",
+  description:
+    "Provider identification, contact details, and copyright notice procedure for ShipSprint.",
 };
+
+const linkClass =
+  "text-blue-600 dark:text-blue-400 hover:underline";
 
 export default function ImprintPage() {
   return (
@@ -37,53 +42,133 @@ export default function ImprintPage() {
             Imprint / Legal Notice
           </h1>
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-            Information pursuant to provider identification requirements
+            Information about the provider of this service, last updated{" "}
+            {LEGAL_ENTITY.lastUpdated}.
           </p>
         </div>
 
         <div className="prose prose-zinc dark:prose-invert article-body space-y-8 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
           <section className="space-y-3">
-            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Service Provider</h2>
+            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+              Service Provider
+            </h2>
             <p className="leading-relaxed">
-              <strong>ShipSprint Operations</strong><br />
-              Digital Platform Services<br />
-              Website: <a href="https://shipsprint.site" className="text-blue-600 dark:text-blue-400 hover:underline">https://shipsprint.site</a>
+              <strong>{LEGAL_ENTITY.operatorName}</strong>
+              <br />
+              {LEGAL_ENTITY.entityDescription}
+              <br />
+              Country: {LEGAL_ENTITY.postalAddress}
+              <br />
+              Website:{" "}
+              <a href={LEGAL_ENTITY.website} className={linkClass}>
+                {LEGAL_ENTITY.website}
+              </a>
+            </p>
+            <p>
+              Responsible for the content of this website:{" "}
+              <strong>{LEGAL_ENTITY.operatorName}</strong>.
+            </p>
+            <p>
+              <strong>Company / VAT number:</strong> none. The operator is not a
+              registered company and does not hold a VAT or GST registration
+              number.
             </p>
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Contact Information</h2>
+            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+              Contact Information
+            </h2>
             <p className="leading-relaxed">
-              General Support: <a href="mailto:support@shipsprint.site" className="text-blue-600 dark:text-blue-400 hover:underline">support@shipsprint.site</a><br />
-              Legal & Privacy: <a href="mailto:legal@shipsprint.site" className="text-blue-600 dark:text-blue-400 hover:underline">legal@shipsprint.site</a>
+              General support:{" "}
+              <a href={CONTACT_MAILTO.support} className={linkClass}>
+                {LEGAL_ENTITY.supportEmail}
+              </a>
+              <br />
+              Legal, privacy &amp; copyright:{" "}
+              <a href={CONTACT_MAILTO.legal} className={linkClass}>
+                {LEGAL_ENTITY.legalEmail}
+              </a>
+            </p>
+            <p>
+              Written notices, including copyright and privacy requests, can be
+              sent to the legal email address above. A full postal address is
+              not yet published; it will be added here when one is registered
+              for publication.
             </p>
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Merchant of Record</h2>
+            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+              Merchant of Record
+            </h2>
             <p>
-              Order processing, invoicing, billing, and tax collection for paid subscriptions on ShipSprint are conducted by our Merchant of Record,
-              <strong> Dodo Payments Inc.</strong>
+              Order processing, invoicing, billing, and tax collection for paid
+              subscriptions on ShipSprint are conducted by our merchant of
+              record, <strong>{LEGAL_ENTITY.merchantOfRecord}</strong>. Payment
+              card details are handled by the merchant of record and are never
+              received or stored by ShipSprint.
             </p>
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Online Dispute Resolution (ODR)</h2>
+            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+              Consumer Dispute Resolution
+            </h2>
             <p>
-              The European Commission provides a platform for online dispute resolution available at{" "}
-              <a href="https://ec.europa.eu/consumers/odr" target="_blank" rel="noopener noreferrer" className="text-blue-600 dark:text-blue-400 hover:underline">
-                https://ec.europa.eu/consumers/odr
-              </a>. We are neither obligated nor willing to participate in dispute resolution proceedings before a consumer arbitration board.
+              The European Online Dispute Resolution (ODR) platform was
+              discontinued on 20 July 2025. EU consumers can find the list of
+              national consumer dispute-resolution bodies at{" "}
+              <a
+                href="https://consumer-redress.ec.europa.eu/dispute-resolution-bodies"
+                target="_blank"
+                rel="noopener noreferrer"
+                className={linkClass}
+              >
+                consumer-redress.ec.europa.eu/dispute-resolution-bodies
+              </a>
+              . We are neither obligated nor willing to participate in dispute
+              resolution proceedings before a consumer arbitration board. This
+              does not affect your statutory consumer rights.
             </p>
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Notice on User Content</h2>
+            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+              Copyright and DMCA Notice
+            </h2>
             <p>
-              Individual landing pages hosted under customer subdomains or custom domains are created autonomously by our users. As a hosting service provider, ShipSprint is not responsible for third-party user content until we receive notice of infringement. If you believe any content hosted on ShipSprint infringes your legal rights, please contact our legal team at{" "}
-              <a href="mailto:legal@shipsprint.site" className="text-blue-600 dark:text-blue-400 hover:underline">
-                legal@shipsprint.site
-              </a>.
+              ShipSprint hosts landing pages that its users create. If you
+              believe content hosted on a ShipSprint subdomain or custom domain
+              infringes your copyright, send a written notice to our designated
+              agent at{" "}
+              <a href={CONTACT_MAILTO.dmca} className={linkClass}>
+                {LEGAL_ENTITY.dmcaAgentEmail}
+              </a>
+              . The notice must include the elements set out in section 7 of our{" "}
+              <Link href="/terms#copyright" className={linkClass}>
+                Terms of Service
+              </Link>
+              , which also explains counter-notification and our repeat-infringer
+              policy.
+            </p>
+          </section>
+
+          <section className="space-y-3">
+            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+              Notice on User Content
+            </h2>
+            <p>
+              Individual landing pages hosted under customer subdomains or
+              custom domains are created by our users. As a hosting service
+              provider, ShipSprint is not responsible for third-party user
+              content until we receive notice of infringement. If you believe
+              any content hosted on ShipSprint infringes your legal rights,
+              please contact our legal team at{" "}
+              <a href={CONTACT_MAILTO.legal} className={linkClass}>
+                {LEGAL_ENTITY.legalEmail}
+              </a>
+              .
             </p>
           </section>
         </div>
@@ -91,10 +176,17 @@ export default function ImprintPage() {
 
       {/* Footer */}
       <footer className="border-t border-zinc-200/80 dark:border-zinc-800/80 py-8 px-4 sm:px-6 max-w-4xl mx-auto text-xs text-zinc-600 flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div>&copy; {new Date().getFullYear()} ShipSprint. All rights reserved.</div>
+        <div>
+          &copy; {new Date().getFullYear()} {LEGAL_ENTITY.tradingName}. All
+          rights reserved.
+        </div>
         <div className="flex gap-4">
-          <Link href="/terms" className="hover:underline">Terms of Service</Link>
-          <Link href="/privacy" className="hover:underline">Privacy Policy</Link>
+          <Link href="/terms" className="hover:underline">
+            Terms of Service
+          </Link>
+          <Link href="/privacy" className="hover:underline">
+            Privacy Policy
+          </Link>
         </div>
       </footer>
     </div>
