@@ -6,7 +6,7 @@
  * `auth.getUser()` hanging until the browser or reverse proxy drops the
  * connection.
  */
-export const SUPABASE_FETCH_TIMEOUT_MS = 15_000;
+export const SUPABASE_FETCH_TIMEOUT_MS = 9_000;
 
 export function createTimedFetch(
   timeoutMs: number = SUPABASE_FETCH_TIMEOUT_MS,

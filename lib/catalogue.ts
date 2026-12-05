@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { publicEnv } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { FREE_PLAN } from "@/lib/plans";
+import { createTimedFetch } from "@/lib/supabase/fetch";
 import type { Plan, Product } from "@/types/database";
 
 /**
@@ -73,6 +74,7 @@ export async function fetchCatalogue(): Promise<CatalogueResult> {
   }
 
   const supabase = createClient(url, anonKey, {
+    global: { fetch: createTimedFetch() },
     auth: { autoRefreshToken: false, persistSession: false },
   });
 

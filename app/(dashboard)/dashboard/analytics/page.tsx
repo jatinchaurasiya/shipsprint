@@ -1,8 +1,13 @@
-import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
+import {
+  createClient,
+  extractPlan,
+  getProfileWithPlan,
+  getServerUser,
+} from "@/lib/supabase/server";
 import { AnalyticsView } from "@/components/analytics/analytics-view";
 import type {
   Site,
-  Plan,
   AnalyticsDailyRow,
   AnalyticsSourceRow,
   AnalyticsCtaRow,
@@ -17,43 +22,33 @@ interface PageProps {
 }
 
 export default async function AnalyticsPage({ searchParams }: PageProps) {
-  const resolvedParams = searchParams ? await searchParams : {};
+  const [resolvedParams, user] = await Promise.all([
+    searchParams ? searchParams : Promise.resolve({} as { period?: string }),
+    getServerUser(),
+  ]);
+
+  if (!user) {
+    redirect("/login?next=%2Fdashboard%2Fanalytics");
+  }
+
   const periodParam = resolvedParams?.period;
   const period: AnalyticsPeriod =
     periodParam === "7d" || periodParam === "90d" ? periodParam : "30d";
 
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // `getProfileWithPlan` reuses DashboardLayout's cached query; `sites` runs
+  // in parallel with it instead of sequentially after.
+  const [profile, { data: sites }] = await Promise.all([
+    getProfileWithPlan(user.id),
+    supabase
+      .from("sites")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false }),
+  ]);
 
-  // Fetch profile & plan
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*, plans(*)")
-    .eq("id", user?.id)
-    .single();
-
-  const plan: Plan = profile?.plans || {
-    id: "free",
-    name: "Free",
-    site_limit: 1,
-    has_branding: true,
-    has_custom_domain: false,
-    has_analytics_dashboard: false,
-    has_email_capture: false,
-    sort_order: 10,
-    is_active: true,
-    tagline: "",
-  };
-
-  // Fetch user's sites
-  const { data: sites } = await supabase
-    .from("sites")
-    .select("*")
-    .eq("user_id", user?.id)
-    .order("created_at", { ascending: false });
+  const plan = extractPlan(profile);
 
   const siteList: Site[] = (sites as Site[]) || [];
   const siteIds = siteList.map((s) => s.id);

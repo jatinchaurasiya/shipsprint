@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { publicEnv } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { BUILTIN_TEMPLATES } from "@/lib/templates";
+import { createTimedFetch } from "@/lib/supabase/fetch";
 import type { PlatformMetrics } from "@/types/database";
 
 /**
@@ -45,6 +46,7 @@ export async function fetchPlatformMetrics(): Promise<PlatformMetrics> {
   }
 
   const supabase = createClient(url, anonKey, {
+    global: { fetch: createTimedFetch() },
     auth: { autoRefreshToken: false, persistSession: false },
   });
 

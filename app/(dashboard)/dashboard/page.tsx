@@ -1,7 +1,13 @@
-import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
+import {
+  createClient,
+  extractPlan,
+  getProfileWithPlan,
+  getServerUser,
+} from "@/lib/supabase/server";
 import { CreateSiteDialog } from "@/components/dashboard/create-site-dialog";
 import { SiteCard } from "@/components/dashboard/site-card";
-import type { Site, Plan } from "@/types/database";
+import type { Site } from "@/types/database";
 import Link from "next/link";
 import {
   Smartphone,
@@ -12,35 +18,25 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
+  const user = await getServerUser();
+  if (!user) {
+    redirect("/login");
+  }
+
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // `getProfileWithPlan` shares the per-request cache with DashboardLayout,
+  // while `sites` runs concurrently in the same Promise.all batch.
+  const [profile, { data: sites }] = await Promise.all([
+    getProfileWithPlan(user.id),
+    supabase
+      .from("sites")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false }),
+  ]);
 
-  // Fetch profile & plan
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*, plans(*)")
-    .eq("id", user?.id)
-    .single();
-
-  const plan: Plan = profile?.plans || {
-    id: "free",
-    name: "Free",
-    price_cents: 0,
-    site_limit: 1,
-    has_branding: true,
-    has_custom_domain: false,
-    has_analytics_dashboard: false,
-  };
-
-  // Fetch user's sites
-  const { data: sites } = await supabase
-    .from("sites")
-    .select("*")
-    .eq("user_id", user?.id)
-    .order("created_at", { ascending: false });
+  const plan = extractPlan(profile);
 
   const siteList: Site[] = (sites as Site[]) || [];
   const currentCount = siteList.length;

@@ -1,7 +1,12 @@
 import { notFound, redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import {
+  createClient,
+  extractPlan,
+  getProfileWithPlan,
+  getServerUser,
+} from "@/lib/supabase/server";
 import { EditorView } from "@/components/editor/editor-view";
-import type { Site, Plan } from "@/types/database";
+import type { Site } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
@@ -10,12 +15,7 @@ export default async function EditorPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = await params;
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [{ id }, user] = await Promise.all([params, getServerUser()]);
 
   if (!user) {
     // Encode the id: route params are URL-decoded, so a crafted path could
@@ -23,34 +23,24 @@ export default async function EditorPage({
     redirect(`/login?next=${encodeURIComponent(`/dashboard/editor/${id}`)}`);
   }
 
-  // Fetch site owned by user
-  const { data: site, error } = await supabase
-    .from("sites")
-    .select("*")
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .single();
+  const supabase = await createClient();
+
+  // Run site lookup and cached profile+plan lookup concurrently.
+  const [{ data: site, error }, profile] = await Promise.all([
+    supabase
+      .from("sites")
+      .select("*")
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .single(),
+    getProfileWithPlan(user.id),
+  ]);
 
   if (error || !site) {
     notFound();
   }
 
-  // Fetch user profile and plan
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*, plans(*)")
-    .eq("id", user.id)
-    .single();
-
-  const plan: Plan = profile?.plans || {
-    id: "free",
-    name: "Free",
-    price_cents: 0,
-    site_limit: 1,
-    has_branding: true,
-    has_custom_domain: false,
-    has_analytics_dashboard: false,
-  };
+  const plan = extractPlan(profile);
 
   return <EditorView site={site as Site} plan={plan} />;
 }
