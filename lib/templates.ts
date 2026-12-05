@@ -80,8 +80,13 @@ export function customizeTemplateContent(
   return cloned;
 }
 
+/**
+ * The public slug for a template, derived from its id.
+ *
+ * M4f: `templates` has no `slug` column, so the old `template.slug` check was
+ * always undefined and the type claimed a field the database never had.
+ */
 export function getTemplateSlug(template: Template): string {
-  if (template.slug) return template.slug;
   const parts = template.id.split("-");
   return parts.length > 1 ? parts[1]! : parts[0]!;
 }

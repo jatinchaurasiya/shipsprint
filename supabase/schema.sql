@@ -261,9 +261,11 @@ update public.subscriptions s
 
 create index if not exists idx_subscriptions_user  on public.subscriptions (user_id);
 create index if not exists idx_subscriptions_status on public.subscriptions (status);
+-- M4c: the webhook query filters cancel_at_period_end = true, so the index
+-- predicate must match it or the index is never used.
 create index if not exists idx_subscriptions_expiring
   on public.subscriptions (current_period_end)
-  where status = 'cancelled' and cancel_at_period_end = false;
+  where status = 'cancelled' and cancel_at_period_end = true;
 
 -- ===========================================================================
 -- 7. ANALYTICS EVENTS
@@ -654,11 +656,15 @@ begin
   end if;
 
   -- subscriptions
-  if not exists (select 1 from pg_constraint where conname='subscriptions_status_check'
-                 and conrelid='public.subscriptions'::regclass) then
-    alter table public.subscriptions add constraint subscriptions_status_check
-      check (status in ('active','trialing','cancelled','expired','on_hold','paused','past_due','failed'));
-  end if;
+  -- M4b: replace an outdated definition instead of skipping it. A database that
+  -- already ran 002_hardening.sql has a check WITHOUT 'trialing'; a name-only
+  -- guard would leave it in place and every `trialing` upsert would fail after
+  -- the profile plan was already updated.
+  alter table public.subscriptions
+    drop constraint if exists subscriptions_status_check;
+  alter table public.subscriptions
+    add constraint subscriptions_status_check
+    check (status in ('active','trialing','cancelled','expired','on_hold','paused','past_due','failed'));
 
   -- analytics_events
   if not exists (select 1 from pg_constraint where conname='analytics_events_type_check'
@@ -1118,13 +1124,41 @@ begin
 end;
 $$ language plpgsql security definer set search_path = public, pg_temp;
 
+-- M4d: prune only events that are BOTH older than p_days AND already captured
+-- by a durable daily rollup. The old version deleted every event older than
+-- p_days, so if the cron missed more than the rollup window (3 days) the
+-- events aged past `rollup_telemetry`'s window and were then deleted at 90
+-- days, silently and permanently losing analytics. Requiring a
+-- `telemetry_daily` row for that (site, UTC day) makes pruning safe even
+-- after a long cron outage: nothing is deleted until it is durable.
 create or replace function public.prune_analytics(p_days integer default 90)
 returns integer as $$
 declare
   v_rows integer;
 begin
-  delete from public.analytics_events
-  where created_at < now() - make_interval(days => p_days);
+  delete from public.analytics_events ev
+  where ev.created_at < now() - make_interval(days => p_days)
+    and exists (
+      select 1
+        from public.telemetry_daily td
+       where td.site_id = ev.site_id
+         and td.day = (ev.created_at at time zone 'utc')::date
+    );
+  get diagnostics v_rows = row_count;
+  return v_rows;
+end;
+$$ language plpgsql security definer set search_path = public, pg_temp;
+
+-- M4d: prune old daily rollups too, so telemetry_daily does not grow forever.
+-- Kept well beyond the raw-event window (default 400 days) because the rollup
+-- is the durable record and is what powers long-range metrics.
+create or replace function public.prune_telemetry(p_days integer default 400)
+returns integer as $$
+declare
+  v_rows integer;
+begin
+  delete from public.telemetry_daily
+  where day < current_date - p_days;
   get diagnostics v_rows = row_count;
   return v_rows;
 end;
@@ -1337,8 +1371,10 @@ grant execute on function public.get_platform_metrics() to anon, authenticated;
 -- authenticated must never be able to prune or roll up telemetry.
 revoke execute on function public.prune_analytics(integer)  from public, anon, authenticated;
 revoke execute on function public.rollup_telemetry(integer) from public, anon, authenticated;
+revoke execute on function public.prune_telemetry(integer)  from public, anon, authenticated;
 grant execute on function public.prune_analytics(integer)  to service_role;
 grant execute on function public.rollup_telemetry(integer) to service_role;
+grant execute on function public.prune_telemetry(integer)  to service_role;
 
 -- Trigger functions are internal; clients have no reason to invoke them via RPC.
 revoke execute on function public.set_updated_at()        from public, anon, authenticated;

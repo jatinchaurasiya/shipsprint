@@ -54,7 +54,7 @@ alter table public.subscriptions
   drop constraint if exists subscriptions_status_check;
 alter table public.subscriptions
   add constraint subscriptions_status_check
-  check (status in ('active', 'cancelled', 'expired', 'on_hold', 'paused', 'past_due', 'failed'));
+  check (status in ('active', 'trialing', 'cancelled', 'expired', 'on_hold', 'paused', 'past_due', 'failed'));
 
 alter table public.plans
   drop constraint if exists plans_id_check;

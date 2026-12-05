@@ -77,9 +77,18 @@ async function seed() {
       console.log('Successfully cleared all templates from DB.');
     }
 
-    const res = await client.query('SELECT id, name, category, theme, sort_order FROM public.templates ORDER BY sort_order ASC;');
+    // M4f: the table has no `theme` column (id, name, tagline, category,
+    // content, preview_image_url, is_active, sort_order), so the old query
+    // always failed. Select the real columns.
+    const res = await client.query(
+      'SELECT id, name, tagline, category, is_active, sort_order FROM public.templates ORDER BY sort_order ASC;'
+    );
     console.log('Current templates in DB:');
     console.table(res.rows);
+    console.log(
+      `\n${res.rows.length} template(s). Templates are optional: new sites are ` +
+        'configured directly, and 009 clears the legacy rows.'
+    );
   } catch (err) {
     console.error('Error seeding templates:', err);
     process.exit(1);

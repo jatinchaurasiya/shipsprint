@@ -340,19 +340,25 @@ export interface DomainVerification {
   created_at: string;
 }
 
+/**
+ * A row of `public.templates`.
+ *
+ * M4f: this type previously declared `slug`, `description`, `thumbnail_url`
+ * and a required `theme`, none of which exist in the table, so any code that
+ * trusted it queried columns that always errored. It now matches the schema
+ * exactly (supabase/schema.sql section 9).
+ */
 export interface Template {
   id: string;
   name: string;
-  slug?: string;
-  tagline?: string;
-  description?: string;
+  tagline: string;
   category: string;
-  theme: string;
   content: SiteContent;
   preview_image_url?: string | null;
-  thumbnail_url?: string;
-  is_active?: boolean;
-  sort_order?: number;
+  is_active: boolean;
+  sort_order: number;
+  created_at?: string;
+  updated_at?: string;
 }
 
 /** Row shape returned by `site_analytics_summary`. */

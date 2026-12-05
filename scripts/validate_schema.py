@@ -659,6 +659,94 @@ else:
     )
 
 # ---------------------------------------------------------------------------
+# 8. M4 — production.sql convergence, status check, index predicate, retention
+# ---------------------------------------------------------------------------
+head("8. M4 convergence and retention")
+
+PRODUCTION = ROOT / "production.sql"
+if not PRODUCTION.is_file():
+    bad("missing production.sql (schema.sql is the source of truth; keep them in sync)")
+    production_sql = ""
+else:
+    production_sql = PRODUCTION.read_text(encoding="utf-8")
+    ok("production.sql present")
+
+# 4a: production.sql must guard FKs by column pair, like schema.sql.
+prod_named = sorted(
+    set(re.findall(r"conname\s*=\s*'([a-z0-9_]+_fkey)'", production_sql, re.IGNORECASE))
+)
+if prod_named:
+    for name in prod_named:
+        bad(
+            f"production.sql guards a foreign key by name '{name}': it appends a "
+            "duplicate constraint and breaks PostgREST embeds (PGRST201)"
+        )
+else:
+    ok("production.sql guards foreign keys by column pair")
+
+# 4b: the status check must include 'trialing' everywhere it is defined.
+migration_002_text = (MIGRATIONS_DIR / "002_hardening.sql").read_text(encoding="utf-8")
+for label, text in (
+    ("schema.sql", sql),
+    ("production.sql", production_sql),
+    ("002_hardening.sql", migration_002_text),
+):
+    match = re.search(
+        r"subscriptions_status_check\s+check\s*\(([^)]*)\)", text, re.IGNORECASE | re.DOTALL
+    )
+    if not match:
+        bad(f"{label}: subscriptions_status_check not found")
+    elif "trialing" not in match.group(1):
+        bad(f"{label}: subscriptions_status_check rejects 'trialing'")
+    else:
+        ok(f"{label}: subscriptions_status_check accepts 'trialing'")
+
+# 4c: the expiry index predicate must match the webhook query.
+for label, text in (("schema.sql", sql), ("production.sql", production_sql)):
+    match = re.search(
+        r"idx_subscriptions_expiring[\s\S]{0,200}?cancel_at_period_end\s*=\s*(true|false)",
+        text,
+        re.IGNORECASE,
+    )
+    if not match:
+        bad(f"{label}: idx_subscriptions_expiring predicate not found")
+    elif match.group(1).lower() != "true":
+        bad(f"{label}: idx_subscriptions_expiring uses cancel_at_period_end = false, but the webhook queries true")
+    else:
+        ok(f"{label}: idx_subscriptions_expiring matches the webhook query")
+
+# 4d: pruning must require a durable rollup, and telemetry_daily must be prunable.
+if re.search(
+    r"prune_analytics[\s\S]{0,900}?telemetry_daily", sql, re.IGNORECASE
+):
+    ok("prune_analytics only deletes events already captured by telemetry_daily")
+else:
+    bad("prune_analytics deletes events without requiring a durable telemetry_daily row")
+
+if re.search(r"function\s+public\.prune_telemetry", sql, re.IGNORECASE):
+    ok("prune_telemetry exists to bound telemetry_daily growth")
+else:
+    bad("missing prune_telemetry: telemetry_daily grows forever")
+
+if "prune_telemetry" in (ROOT / "app" / "api" / "cron" / "maintenance" / "route.ts").read_text(encoding="utf-8"):
+    ok("the maintenance cron calls prune_telemetry")
+else:
+    bad("the maintenance cron does not call prune_telemetry")
+
+# 4f: the Template type must match the real table columns.
+template_type = (ROOT / "types" / "database.ts").read_text(encoding="utf-8")
+type_match = re.search(r"export interface Template \{([\s\S]*?)\n\}", template_type)
+if not type_match:
+    bad("Template interface not found")
+else:
+    body = type_match.group(1)
+    phantom = [c for c in ("slug", "description", "thumbnail_url", "theme") if re.search(rf"\b{c}\??:", body)]
+    if phantom:
+        bad(f"Template declares columns the table does not have: {', '.join(phantom)}")
+    else:
+        ok("Template matches the public.templates columns")
+
+# ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------
 head("Summary")

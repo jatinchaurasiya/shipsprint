@@ -43,7 +43,9 @@ export async function POST(request: NextRequest) {
   }
 
   // Raw events are only useful for short-window debugging; the rollup is the
-  // durable record. Ninety days is a reasonable forensic window.
+  // durable record. prune_analytics (M4d) only deletes events that already
+  // have a telemetry_daily row for their (site, UTC day), so a missed cron run
+  // can never cause permanent loss: events stay until they are rolled up.
   try {
     const { data, error } = await admin.rpc("prune_analytics", { p_days: 90 });
     result.pruned = error ? null : data;
@@ -53,6 +55,20 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     result.pruned = null;
     logger.exception("prune threw", error);
+  }
+
+  // M4d: prune old daily rollups so telemetry_daily does not grow forever.
+  // The rollup is kept far longer than raw events (400 days) because it is the
+  // durable analytics record.
+  try {
+    const { data, error } = await admin.rpc("prune_telemetry", { p_days: 400 });
+    result.telemetryPruned = error ? null : data;
+    if (error) {
+      logger.error("telemetry prune failed", { detail: error.message });
+    }
+  } catch (error) {
+    result.telemetryPruned = null;
+    logger.exception("telemetry prune threw", error);
   }
 
   // Re-check custom domains stuck in a non-active state. DNS propagation and

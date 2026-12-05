@@ -230,9 +230,11 @@ update public.subscriptions s
 
 create index if not exists idx_subscriptions_user    on public.subscriptions (user_id);
 create index if not exists idx_subscriptions_status  on public.subscriptions (status);
+-- M4c: the webhook query filters cancel_at_period_end = true, so the index
+-- predicate must match it or the index is never used.
 create index if not exists idx_subscriptions_expiring
   on public.subscriptions (current_period_end)
-  where status = 'cancelled' and cancel_at_period_end = false;
+  where status = 'cancelled' and cancel_at_period_end = true;
 
 -- ===========================================================================
 -- 7. ANALYTICS EVENTS — Telemetry
@@ -506,8 +508,20 @@ begin
     alter table public.products add constraint products_price_check
       check (price_cents >= 0);
   end if;
-  if not exists (select 1 from pg_constraint where conname='products_plan_fkey'
-                 and conrelid='public.products'::regclass) then
+  -- M4a: guard the column pair, never the constraint name. The inline
+  -- `references` clause already created products_plan_id_fkey, so a guard keyed
+  -- on products_plan_fkey never matched and appended a SECOND constraint for
+  -- the same column; PostgREST then refuses to embed `plans` (PGRST201).
+  if not exists (
+    select 1
+      from pg_constraint c
+      join pg_attribute a
+        on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
+     where c.contype = 'f'
+       and c.conrelid = 'public.products'::regclass
+       and c.confrelid = 'public.plans'::regclass
+       and a.attname = 'plan_id'
+  ) then
     alter table public.products add constraint products_plan_fkey
       foreign key (plan_id) references public.plans (id);
   end if;
@@ -531,18 +545,33 @@ begin
     alter table public.sites add constraint sites_content_size_check
       check (pg_column_size(content) <= 262144);
   end if;
-  if not exists (select 1 from pg_constraint where conname='sites_user_fkey'
-                 and conrelid='public.sites'::regclass) then
+  -- M4a: same column-pair guard as schema.sql. The name guard duplicated
+  -- sites_user_id_fkey and broke every published-page lookup that embeds the
+  -- owner profile.
+  if not exists (
+    select 1
+      from pg_constraint c
+      join pg_attribute a
+        on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
+     where c.contype = 'f'
+       and c.conrelid = 'public.sites'::regclass
+       and c.confrelid = 'public.profiles'::regclass
+       and a.attname = 'user_id'
+  ) then
     alter table public.sites add constraint sites_user_fkey
       foreign key (user_id) references public.profiles (id) on delete cascade;
   end if;
 
   -- subscriptions
-  if not exists (select 1 from pg_constraint where conname='subscriptions_status_check'
-                 and conrelid='public.subscriptions'::regclass) then
-    alter table public.subscriptions add constraint subscriptions_status_check
-      check (status in ('active','trialing','cancelled','expired','on_hold','paused','past_due','failed'));
-  end if;
+  -- M4b: replace an outdated definition instead of skipping it. A database that
+  -- already ran 002_hardening.sql has a check WITHOUT 'trialing'; a name-only
+  -- guard would leave it in place and every `trialing` upsert would fail after
+  -- the profile plan was already updated.
+  alter table public.subscriptions
+    drop constraint if exists subscriptions_status_check;
+  alter table public.subscriptions
+    add constraint subscriptions_status_check
+    check (status in ('active','trialing','cancelled','expired','on_hold','paused','past_due','failed'));
 
   -- analytics_events
   if not exists (select 1 from pg_constraint where conname='analytics_events_type_check'

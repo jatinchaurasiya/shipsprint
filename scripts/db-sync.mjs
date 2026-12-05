@@ -24,7 +24,7 @@
  * (npx supabase login) or SUPABASE_ACCESS_TOKEN in the environment.
  */
 
-import { readFileSync, existsSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -113,12 +113,16 @@ if (!envOk) process.exit(1);
 // ---------------------------------------------------------------------------
 c.head("Supabase CLI");
 
+// M4e: `supabase.cmd` only exists on Windows; Linux/macOS ship `supabase`.
+const SUPABASE_CLI = process.platform === "win32" ? "supabase.cmd" : "supabase";
+
 function run(args, { allowFail = false } = {}) {
   try {
-    return execFileSync("supabase.cmd", args, {
+    return execFileSync(SUPABASE_CLI, args, {
       cwd: ROOT,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
+      ...(process.platform === "win32" ? { shell: true } : {}),
     });
   } catch (error) {
     if (allowFail) return "";
@@ -130,7 +134,10 @@ function run(args, { allowFail = false } = {}) {
 }
 
 try {
-  execFileSync("supabase.cmd", ["--version"], { encoding: "utf8" });
+  execFileSync(SUPABASE_CLI, ["--version"], {
+    encoding: "utf8",
+    ...(process.platform === "win32" ? { shell: true } : {}),
+  });
 } catch {
   c.fail("supabase CLI not found. Install with: npm i -g supabase");
   process.exit(1);
@@ -207,9 +214,29 @@ if (migrationList) {
   c.warn("could not list migrations (not linked, or no access token)");
 }
 
+// M4e: list the migration FILES. This used to `readFileSync` a directory,
+// which throws EISDIR on every platform and aborted the script before the
+// drift/apply steps.
 const localMigrations = existsSync(join(ROOT, "supabase", "migrations"))
-  ? readFileSync(join(ROOT, "supabase", "migrations"), "utf8")
-  : "";
+  ? readdirSync(join(ROOT, "supabase", "migrations"))
+      .filter((name) => name.endsWith(".sql"))
+      .sort()
+  : [];
+
+if (localMigrations.length > 0) {
+  c.ok(`${localMigrations.length} local migration file(s)`);
+  console.log(
+    localMigrations
+      .slice(-5)
+      .map((name) => `      ${name}`)
+      .join("\n")
+  );
+  if (localMigrations.length > 5) {
+    c.info(`      … and ${localMigrations.length - 5} earlier`);
+  }
+} else {
+  c.warn("no local migration files found");
+}
 
 // ---------------------------------------------------------------------------
 // 5. Drift
@@ -259,8 +286,6 @@ if (up) {
 } else {
   c.warn("`migration up` produced no output; it may already be current");
 }
-
-void localMigrations;
 
 // ---------------------------------------------------------------------------
 // 7. Types
