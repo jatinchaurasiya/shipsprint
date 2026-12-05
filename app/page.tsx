@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ShipSprintLogo } from "@/components/brand/logo";
 import { SiteFooter } from "@/components/brand/site-footer";
+import { HowItWorksSection } from "@/components/marketing/how-it-works";
 import { unstable_cache } from "next/cache";
 import {
   fetchCatalogue,
@@ -112,11 +113,7 @@ export default async function HomePage() {
       </div>
 
       {/* Hero — full-bleed blue panel mirroring the reference: white promise
-          copy left, iPhone proof right. Explicit user overrides: monochrome
-          blue wash (gate 2), CSS iPhone frame (gate 47). ShipSprint copy only. */}
-      {/* Hero — full-bleed blue panel mirroring the reference: white promise
-          copy left, iPhone proof right with transparent titanium frame and verified proof cards.
-          Studied DNA: nexbit-temlis.webflow.io */}
+          copy left, iPhone proof right. Studied DNA: nexbit-temlis.webflow.io */}
       <section className="px-3 pt-4 sm:px-4">
         <div
           className="relative overflow-hidden rounded-[2rem] text-white sm:rounded-[2.5rem]"
@@ -154,7 +151,7 @@ export default async function HomePage() {
                   </span>
                 </Link>
                 <Link
-                  href="#features"
+                  href="#how"
                   className="inline-flex items-center whitespace-nowrap rounded-full bg-black/25 px-6 py-3.5 text-[13px] font-semibold tracking-wider text-white uppercase backdrop-blur-md border border-white/20 transition-all hover:bg-black/35 active:scale-[0.98]"
                 >
                   <span>See How It Works</span>
@@ -436,59 +433,8 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* How it works — 3 steps */}
-      <section id="how" className="border-y border-zinc-200 bg-[#f7f7f7] dark:border-zinc-800 dark:bg-zinc-900/30">
-        <div className="mx-auto w-full max-w-6xl scroll-mt-24 px-4 py-16 sm:px-6 md:py-24 lg:px-8">
-          <div className="block max-w-2xl">
-            <p className="inline-flex rounded-full border border-zinc-200 bg-white px-3 py-1 text-[11px] font-semibold tracking-widest whitespace-nowrap text-[#505050] uppercase dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
-              How it works
-            </p>
-            <h2 className="section__title mt-4 font-display text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-              Live in 3 simple steps.
-            </h2>
-          </div>
-          <ol className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3">
-            {[
-              {
-                n: "Step 1",
-                t: "Create your page",
-                d: "Add your app name and pick a subdomain. Every section is editable from the start.",
-                img: "/how-it-works/step-1-create-page.png",
-                alt: "ShipSprint editor showing the app name field and a template picker with three template styles",
-              },
-              {
-                n: "Step 2",
-                t: "Make it yours",
-                d: "Add your icon, screenshots, store links, and copy. Watch the live preview update instantly.",
-                img: "/how-it-works/step-2-customize-page.png",
-                alt: "Page editor window with layout blocks, a blue call-to-action button, and a design brush tool",
-              },
-              {
-                n: "Step 3",
-                t: "Publish & share",
-                d: "Publish to your subdomain or custom domain with automatic TLS. Track installs from day one.",
-                img: "/how-it-works/step-3-publish-share.png",
-                alt: "Confirmation card reading “Your landing page is live!” with the published URL and a share button",
-              },
-            ].map((s) => (
-              <li key={s.t} className="flex min-w-0 flex-col rounded-3xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-                <figure className="relative -mt-2 mb-1 aspect-[4/3] w-full">
-                  <Image
-                    src={s.img}
-                    alt={s.alt}
-                    fill
-                    sizes="(min-width: 768px) 33vw, 100vw"
-                    className="object-contain drop-shadow-lg"
-                  />
-                </figure>
-                <p className="text-[11px] font-semibold tracking-widest text-blue-600 uppercase dark:text-blue-400">{s.n}</p>
-                <h3 className="mt-2 text-xl font-semibold tracking-tight">{s.t}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-[#505050] dark:text-zinc-300">{s.d}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
+      {/* How it works — interactive 3-step workbench */}
+      <HowItWorksSection />
 
       {/* Pricing — comparison table, real DB prices */}
       <section id="pricing" className="mx-auto w-full max-w-6xl scroll-mt-24 px-4 py-16 sm:px-6 md:py-24 lg:px-8">
