@@ -1,4 +1,4 @@
-/* Hallmark · pre-emit critique: P5 H5 E4 S5 R5 V5 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 /* Marketing: Bento Grid · blue-panel hero + user PNG iPhone frame with measured live-screen overlay (explicit user overrides gates 2/47) · F1 knobs: tiles=5, spans=mosaic, border=hairline · H2 split diptych (ratio 7/5, divider hairline) · F5 annotated proof · T4 stat strip · N5 floating pill · Ft5 Statement (shared SiteFooter, giant wordmark + office) · studied-DNA (nexbit-temlis) */
 import Image from "next/image";
 import Link from "next/link";
@@ -472,15 +472,15 @@ export default async function HomePage() {
               },
             ].map((s) => (
               <li key={s.t} className="flex min-w-0 flex-col rounded-3xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-                <div className="relative mb-5 aspect-[5/4] overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900">
+                <figure className="relative -mt-2 mb-1 aspect-[4/3] w-full">
                   <Image
                     src={s.img}
                     alt={s.alt}
                     fill
                     sizes="(min-width: 768px) 33vw, 100vw"
-                    className="object-cover"
+                    className="object-contain drop-shadow-lg"
                   />
-                </div>
+                </figure>
                 <p className="text-[11px] font-semibold tracking-widest text-blue-600 uppercase dark:text-blue-400">{s.n}</p>
                 <h3 className="mt-2 text-xl font-semibold tracking-tight">{s.t}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-[#505050] dark:text-zinc-300">{s.d}</p>
