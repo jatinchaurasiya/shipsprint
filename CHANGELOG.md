@@ -784,6 +784,54 @@ Verified: 19 new M2 tests; 563 total tests, typecheck, lint, build pass.
 
 ---
 
+## M4 — Database convergence and tooling
+
+**Severity:** MEDIUM · **Audit ref:** `audit/M4-db-convergence.md`
+
+- `production.sql` guards foreign keys by column pair instead of by
+  constraint name, so it no longer appends duplicate constraints that break
+  PostgREST embeds (PGRST201).
+- `subscriptions_status_check` is dropped and re-added with `'trialing'` in
+  `schema.sql`, `production.sql` and `002_hardening.sql`, so upgraded
+  databases accept the status the webhook writes.
+- The expiry index predicate is `cancel_at_period_end = true`, matching the
+  webhook query.
+- `prune_analytics` deletes only events already captured by a
+  `telemetry_daily` row, so a missed cron run cannot lose data; new
+  `prune_telemetry` bounds `telemetry_daily` and the maintenance cron calls it.
+- `db-sync.mjs` uses `readdirSync` (was EISDIR) and a cross-platform CLI;
+  `seed-templates.cjs` and the `Template` type match the real columns.
+- `validate_schema.py` section 8 enforces all of the above.
+
+Verified: 12 new M4 tests; 587 total tests, typecheck, lint, build,
+db:validate pass.
+
+---
+
+## M5 — SEO and routing correctness
+
+**Severity:** MEDIUM · **Audit ref:** `audit/M5-seo-routing.md`
+
+- Unknown hosts return a real 404 (`notFound()`), not a 200 "Page Not Found"
+  body that crawlers indexed as a soft-404.
+- Customer sitemaps advertise only standard pages (privacy/terms/support/
+  imprint) that exist AND are published; the fixed list is gone.
+- The root sitemap lists custom-domain sites at their custom domain, not
+  their subdomain.
+- `lastmod` is deterministic: `updated_at`, falling back to `created_at`,
+  never `now()`.
+- robots, sitemap, site.xml and llms.txt all classify
+  `x-forwarded-host || host`, matching the proxy and page renderer.
+- robots.txt fails restrictive (`disallow /`) on a customer-host lookup
+  error instead of exposing the permissive platform rules.
+- site.xml no longer sends `X-Robots-Tag: noindex` while robots.txt
+  advertises it.
+
+Verified: 13 SEO/sitemap tests; 593 total tests, typecheck, lint, build
+pass; unknown subdomain returns 404 live.
+
+---
+
 ## Starting state
 
 `node_modules` had never been installed. There was no `.env` file, no
