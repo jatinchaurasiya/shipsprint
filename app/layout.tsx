@@ -16,12 +16,14 @@ import "./globals.css";
 import { AnalyticsConsent } from "@/components/analytics/analytics-consent";
 import { SmoothScrollProvider } from "@/components/providers/smooth-scroll";
 import { appOrigin } from "@/lib/redirect";
+import {
+  PLATFORM_HOME_DESCRIPTION,
+  PLATFORM_HOME_TITLE,
+  PLATFORM_OG_IMAGE_ALT,
+  PLATFORM_SITE_NAME,
+} from "@/lib/seo-metadata";
 
 const SITE_URL = appOrigin();
-const SITE_NAME = "ShipSprint";
-const SITE_TITLE = "ShipSprint — No-Code Landing Page Builder for Indie Apps";
-const SITE_DESCRIPTION =
-  "Launch a high-converting iOS and Android app landing page in minutes: store links, device previews, custom domains and cookieless analytics.";
 const OG_IMAGE_URL = `${SITE_URL}/og-image.jpg`;
 
 export const metadata: Metadata = {
@@ -30,8 +32,8 @@ export const metadata: Metadata = {
   // path which crawlers silently ignore.
   metadataBase: new URL(SITE_URL),
 
-  title: SITE_TITLE,
-  description: SITE_DESCRIPTION,
+  title: PLATFORM_HOME_TITLE,
+  description: PLATFORM_HOME_DESCRIPTION,
 
   icons: {
     icon: [
@@ -47,15 +49,15 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: SITE_URL,
-    siteName: SITE_NAME,
-    title: SITE_TITLE,
-    description: SITE_DESCRIPTION,
+    siteName: PLATFORM_SITE_NAME,
+    title: PLATFORM_HOME_TITLE,
+    description: PLATFORM_HOME_DESCRIPTION,
     images: [
       {
         url: OG_IMAGE_URL,
         width: 1024,
         height: 682,
-        alt: "ShipSprint — Build and launch your app landing page in minutes",
+        alt: PLATFORM_OG_IMAGE_ALT,
         type: "image/jpeg",
       },
     ],
@@ -65,8 +67,8 @@ export const metadata: Metadata = {
   // Twitter / X — summary_large_image renders the full-width banner card
   twitter: {
     card: "summary_large_image",
-    title: SITE_TITLE,
-    description: SITE_DESCRIPTION,
+    title: PLATFORM_HOME_TITLE,
+    description: PLATFORM_HOME_DESCRIPTION,
     images: [OG_IMAGE_URL],
   },
 };

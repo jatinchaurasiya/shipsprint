@@ -4,15 +4,14 @@ import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import { CONTACT_MAILTO, LEGAL_ENTITY } from "@/lib/legal-entity";
 import { JsonLdScript, buildBreadcrumbJsonLd } from "@/components/seo/json-ld";
+import { buildMarketingMetadata } from "@/lib/seo-metadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildMarketingMetadata({
   title: "Terms of Service — ShipSprint",
   description:
     "The rules for using our landing-page platform: billing, content rules, copyright complaints, suspension appeals and governing law.",
-  alternates: {
-    canonical: "/terms",
-  },
-};
+  path: "/terms",
+});
 
 const linkClass = "text-blue-600 dark:text-blue-400 hover:underline";
 

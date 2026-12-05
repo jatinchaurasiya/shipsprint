@@ -4,15 +4,14 @@ import { ArrowLeft, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 import { CONTACT_MAILTO, LEGAL_ENTITY } from "@/lib/legal-entity";
 import { JsonLdScript, buildBreadcrumbJsonLd } from "@/components/seo/json-ld";
+import { buildMarketingMetadata } from "@/lib/seo-metadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildMarketingMetadata({
   title: "Privacy Policy — ShipSprint",
   description:
     "How we collect, use, transfer and retain personal data, our legal bases for processing and how to exercise your privacy rights.",
-  alternates: {
-    canonical: "/privacy",
-  },
-};
+  path: "/privacy",
+});
 
 const linkClass = "text-blue-600 dark:text-blue-400 hover:underline";
 

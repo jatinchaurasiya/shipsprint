@@ -53,7 +53,7 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
   it("homepage sets ISR revalidate, self-canonical, main landmark, skip link, and removes unbacked stats", () => {
     const pageSrc = read("app/page.tsx");
     expect(pageSrc).toContain("export const revalidate = 300");
-    expect(pageSrc).toContain('canonical: "/"');
+    expect(pageSrc).toContain('path: "/"');
     expect(pageSrc).toContain('<main id="main">');
     expect(pageSrc).toContain('href="#main"');
     expect(pageSrc).toContain('fetchPriority="high"');
@@ -129,5 +129,45 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     const heroCopy =
       "ShipSprint turns your App Store and Google Play links, screenshots and app icon into a fast, mobile-first landing page. Free to start, live in minutes.";
     expect(auditCopy(heroCopy).isClean).toBe(true);
+  });
+
+  it("homepage and legal metadata obey length, brand-echo, and share-card rules (Step 1.4)", async () => {
+    const {
+      PLATFORM_HOME_TITLE,
+      PLATFORM_HOME_DESCRIPTION,
+      PLATFORM_OG_IMAGE_ALT,
+      buildMarketingMetadata,
+    } = await import("@/lib/seo-metadata");
+
+    expect(PLATFORM_HOME_TITLE.length).toBeLessThanOrEqual(60);
+    expect(PLATFORM_HOME_DESCRIPTION.length).toBeGreaterThanOrEqual(120);
+    expect(PLATFORM_HOME_DESCRIPTION.length).toBeLessThanOrEqual(155);
+    expect(PLATFORM_HOME_DESCRIPTION).not.toMatch(/apple-inspired/i);
+    expect(PLATFORM_OG_IMAGE_ALT).not.toMatch(/60 seconds/i);
+
+    const imprintMeta = buildMarketingMetadata({
+      title: "Imprint / Legal Notice — ShipSprint",
+      description:
+        "Legal provider details: sole proprietor identity, India country notice, support and legal contact emails, and copyright notice procedure.",
+      path: "/imprint",
+    });
+    expect(imprintMeta.openGraph?.title).toBe("Imprint / Legal Notice — ShipSprint");
+    expect(imprintMeta.openGraph?.url).toBe("https://shipsprint.site/imprint");
+    expect(imprintMeta.twitter?.title).toBe("Imprint / Legal Notice — ShipSprint");
+
+    for (const legalFile of [
+      "app/imprint/page.tsx",
+      "app/privacy/page.tsx",
+      "app/terms/page.tsx",
+    ]) {
+      const src = read(legalFile);
+      expect(src, legalFile).toContain("buildMarketingMetadata");
+      const descMatch = src.match(/description:\s*\n?\s*"([^"]+)"/);
+      expect(descMatch, `${legalFile} description`).not.toBeNull();
+      const desc = descMatch![1]!;
+      expect(desc.length, `${legalFile} desc length`).toBeGreaterThanOrEqual(120);
+      expect(desc.length, `${legalFile} desc length`).toBeLessThanOrEqual(155);
+      expect(desc, `${legalFile} desc brand echo`).not.toContain("ShipSprint");
+    }
   });
 });
