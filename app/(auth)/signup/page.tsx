@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ShipSprintLogo } from "@/components/brand/logo";
 import { createClient } from "@/lib/supabase/client";
 import { appOrigin, postSignupDestination } from "@/lib/redirect";
+import { formatAuthRequestError } from "@/lib/auth-error";
 import { ArrowRight, Loader2, CheckCircle2 } from "lucide-react";
 
 function SignupForm() {
@@ -55,7 +56,7 @@ function SignupForm() {
       const redirectUrl = `${appOrigin()}/auth/callback?next=${encodeURIComponent(destination)}`;
 
       const { data, error: signUpError } = await supabase().auth.signUp({
-        email,
+        email: email.trim(),
         password,
         options: {
           emailRedirectTo: redirectUrl,
@@ -63,25 +64,26 @@ function SignupForm() {
       });
 
       if (signUpError) {
-        setError(signUpError.message);
+        setError(formatAuthRequestError(signUpError));
+        setLoading(false);
         return;
       }
 
-      // If session is already created (email confirmation off)
+      // If session is already created (email confirmation off), keep `loading`
+      // true until the component unmounts on navigation so the form does not
+      // unlock mid-transition. Avoid calling router.refresh() alongside push(),
+      // which triggers a competing RSC fetch.
       if (data?.session) {
         router.push(destination);
-        router.refresh();
-      } else {
-        setSuccessMessage(
-          "Account created! Please check your email inbox to confirm your account."
-        );
+        return;
       }
+
+      setSuccessMessage(
+        "Account created! Please check your email inbox to confirm your account."
+      );
+      setLoading(false);
     } catch (err) {
-      setError((err instanceof Error ? err.message : undefined) || "An unexpected error occurred.");
-    } finally {
-      // Every exit unlocks the form. Previously each branch had to remember to
-      // clear this, and any future branch that forgot would re-create the
-      // permanent-disable bug.
+      setError(formatAuthRequestError(err));
       setLoading(false);
     }
   };
@@ -98,16 +100,8 @@ function SignupForm() {
 
     const redirectUrl = `${appOrigin()}/auth/callback?next=${encodeURIComponent(destination)}`;
 
-    // `supabase()` can throw before it ever returns a client, because createClient()
-    // validates the build-time NEXT_PUBLIC_* config on first call. Without this
-    // guard the rejection escaped as "Uncaught (in promise)" and `oauthLoading`
-    // stayed true forever. Because the email button is disabled by
-    // `loading || oauthLoading`, that one unhandled rejection locked the entire
-    // form: neither signup path remained usable, with no error shown to the user.
-    // `finally` rather than resetting in the success path, so every exit
-    // unlocks the form.
     try {
-      const { error: oAuthError } = await supabase().auth.signInWithOAuth({
+      const { data, error: oAuthError } = await supabase().auth.signInWithOAuth({
         provider: "google",
         options: {
           redirectTo: redirectUrl,
@@ -115,14 +109,24 @@ function SignupForm() {
       });
 
       if (oAuthError) {
-        setError(oAuthError.message);
+        setError(formatAuthRequestError(oAuthError));
+        setOauthLoading(false);
+        return;
       }
+
+      if (!data?.url) {
+        setError("Could not start Google sign-up. Please try again.");
+        setOauthLoading(false);
+        return;
+      }
+      // Keep `oauthLoading` true while the browser completes the external redirect.
     } catch (err) {
       setError(
-        (err instanceof Error ? err.message : undefined) ||
+        formatAuthRequestError(
+          err,
           "Could not start Google sign-up. Please try again."
+        )
       );
-    } finally {
       setOauthLoading(false);
     }
   };

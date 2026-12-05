@@ -140,7 +140,6 @@ export default function ResetPasswordPage() {
       // Auto redirect to dashboard after 2 seconds
       setTimeout(() => {
         router.push("/dashboard");
-        router.refresh();
       }, 2000);
     } catch (err) {
       setError(

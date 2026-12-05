@@ -30,3 +30,52 @@ export function loginErrorMessage(raw: string | null | undefined): string | null
 
   return cleaned.length > 0 ? cleaned : null;
 }
+
+const TIMEOUT_ERROR_MESSAGE =
+  "The authentication service took too long to respond. Please check your connection and try again.";
+const NETWORK_ERROR_MESSAGE =
+  "Could not reach the authentication service. Please check your connection and try again.";
+
+/**
+ * Formats runtime/network/timeout errors from Supabase browser auth calls into
+ * readable, actionable messages instead of raw `AbortError` or `TimeoutError`
+ * DOMExceptions.
+ */
+export function formatAuthRequestError(
+  err: unknown,
+  fallback: string = "An unexpected error occurred. Please try again."
+): string {
+  if (typeof err === "string") {
+    const trimmed = err.trim();
+    if (!trimmed) return fallback;
+    if (/timed out|timeout|aborted|abort/i.test(trimmed)) {
+      return TIMEOUT_ERROR_MESSAGE;
+    }
+    if (/failed to fetch|networkerror|fetch failed/i.test(trimmed)) {
+      return NETWORK_ERROR_MESSAGE;
+    }
+    return trimmed;
+  }
+
+  if (err && typeof err === "object") {
+    const name = "name" in err && typeof err.name === "string" ? err.name : "";
+    const message =
+      "message" in err && typeof err.message === "string"
+        ? err.message.trim()
+        : "";
+
+    if (
+      name === "TimeoutError" ||
+      name === "AbortError" ||
+      /timed out|timeout|aborted|abort/i.test(message)
+    ) {
+      return TIMEOUT_ERROR_MESSAGE;
+    }
+    if (/failed to fetch|networkerror|fetch failed/i.test(message)) {
+      return NETWORK_ERROR_MESSAGE;
+    }
+    if (message) return message;
+  }
+
+  return fallback;
+}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ShipSprintLogo } from "@/components/brand/logo";
 import { createClient } from "@/lib/supabase/client";
 import { appOrigin } from "@/lib/redirect";
+import { formatAuthRequestError } from "@/lib/auth-error";
 import { ArrowLeft, ArrowRight, CheckCircle2, Loader2, Mail } from "lucide-react";
 
 export default function ForgotPasswordPage() {
@@ -32,7 +33,7 @@ export default function ForgotPasswordPage() {
       );
 
       if (resetError) {
-        setError(resetError.message);
+        setError(formatAuthRequestError(resetError));
         setLoading(false);
         return;
       }
@@ -41,8 +42,10 @@ export default function ForgotPasswordPage() {
       setLoading(false);
     } catch (err) {
       setError(
-        (err instanceof Error ? err.message : undefined) ||
+        formatAuthRequestError(
+          err,
           "Failed to send password reset email. Please try again."
+        )
       );
       setLoading(false);
     }

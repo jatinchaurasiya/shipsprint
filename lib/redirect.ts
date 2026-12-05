@@ -57,6 +57,19 @@ function toOrigin(value: string): string | null {
   }
 }
 
+function isLoopbackOrigin(origin: string): boolean {
+  try {
+    const { hostname } = new URL(origin);
+    return (
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "[::1]"
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The public origin of the application itself, for links that must reach the
  * app even when the page is rendered on a customer subdomain or custom domain
@@ -64,14 +77,26 @@ function toOrigin(value: string): string | null {
  *
  * NEXT_PUBLIC_APP_URL is the configured public origin and is inlined into both
  * the server and client bundles, so this works from Server Components and from
- * client components alike. When it is unset or unusable it degrades to the
- * registered root domain rather than emitting an empty or relative href — which
- * on a customer host would silently loop back to the customer's own page.
+ * client components alike. In the browser, when NEXT_PUBLIC_APP_URL is unset
+ * (or the browser is running on a local loopback server like localhost:3001),
+ * `window.location.origin` is preferred over a hardcoded `localhost:3000` so
+ * OAuth and email confirmation callbacks return to the active local port.
  */
 export function appOrigin(): string {
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  const origin = configured ? toOrigin(configured) : null;
-  if (origin) return origin;
+  const configuredOrigin = configured ? toOrigin(configured) : null;
+
+  const browserOrigin =
+    typeof window !== "undefined"
+      ? toOrigin(window.location?.origin ?? "")
+      : null;
+
+  if (configuredOrigin) {
+    if (browserOrigin && isLoopbackOrigin(browserOrigin)) {
+      return browserOrigin;
+    }
+    return configuredOrigin;
+  }
 
   const root = (
     process.env.NEXT_PUBLIC_ROOT_DOMAIN ||
@@ -82,7 +107,7 @@ export function appOrigin(): string {
     .split(":")[0]!;
 
   if (!root || root === "localhost" || root === "127.0.0.1") {
-    return "http://localhost:3000";
+    return browserOrigin ?? "http://localhost:3000";
   }
   return `https://${root}`;
 }

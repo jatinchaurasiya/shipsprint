@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   appOrigin,
   canonicalOrigin,
@@ -293,6 +293,7 @@ describe("appOrigin", () => {
   const originalRoot = process.env.NEXT_PUBLIC_ROOT_DOMAIN;
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     if (originalApp === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
     else process.env.NEXT_PUBLIC_APP_URL = originalApp;
     if (originalRoot === undefined) delete process.env.NEXT_PUBLIC_ROOT_DOMAIN;
@@ -324,6 +325,32 @@ describe("appOrigin", () => {
   it("ignores a non-http scheme in the configured value", () => {
     process.env.NEXT_PUBLIC_APP_URL = "javascript:alert(1)";
     process.env.NEXT_PUBLIC_ROOT_DOMAIN = "shipsprint.site";
+    expect(appOrigin()).toBe("https://shipsprint.site");
+  });
+
+  it("uses browser loopback origin (e.g. localhost:3001) instead of hardcoded :3000", () => {
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    delete process.env.NEXT_PUBLIC_ROOT_DOMAIN;
+    vi.stubGlobal("window", { location: { origin: "http://localhost:3001" } });
+    expect(appOrigin()).toBe("http://localhost:3001");
+  });
+
+  it("uses browser loopback origin even when NEXT_PUBLIC_APP_URL is pinned", () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://shipsprint.site";
+    vi.stubGlobal("window", { location: { origin: "http://localhost:3001" } });
+    expect(appOrigin()).toBe("http://localhost:3001");
+  });
+
+  it("uses staging browser origin when NEXT_PUBLIC_APP_URL and ROOT_DOMAIN are unset", () => {
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    delete process.env.NEXT_PUBLIC_ROOT_DOMAIN;
+    vi.stubGlobal("window", { location: { origin: "https://staging.example.com" } });
+    expect(appOrigin()).toBe("https://staging.example.com");
+  });
+
+  it("keeps canonical NEXT_PUBLIC_APP_URL when on a customer subdomain", () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://shipsprint.site";
+    vi.stubGlobal("window", { location: { origin: "https://myapp.shipsprint.site" } });
     expect(appOrigin()).toBe("https://shipsprint.site");
   });
 });

@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { publicEnv, isProduction } from "@/lib/env";
 import { sessionCookieDomain } from "@/lib/redirect";
+import { createTimedFetch } from "@/lib/supabase/fetch";
 
 /**
  * Refreshes the Supabase session and returns the current user.
@@ -42,6 +43,7 @@ export async function updateSession(
   }
 
   const supabase = createServerClient(url, anonKey, {
+    global: { fetch: createTimedFetch() },
     // Scope the session cookie to the registered root domain so the owner's
     // session is also sent to customer subdomains (draft previews at the live
     // URL). Host-only in local development (undefined).

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ShipSprintLogo } from "@/components/brand/logo";
 import { createClient } from "@/lib/supabase/client";
 import { appOrigin, safeRedirectPath } from "@/lib/redirect";
-import { loginErrorMessage } from "@/lib/auth-error";
+import { formatAuthRequestError, loginErrorMessage } from "@/lib/auth-error";
 import { ArrowRight, Loader2 } from "lucide-react";
 
 function LoginForm() {
@@ -35,20 +35,21 @@ function LoginForm() {
     try {
       const { error: signInError } =
         await supabase().auth.signInWithPassword({
-          email,
+          email: email.trim(),
           password,
         });
 
       if (signInError) {
-        setError(signInError.message);
+        setError(formatAuthRequestError(signInError));
         setLoading(false);
         return;
       }
 
+      // Keep `loading` active until navigation unmounts this page, and avoid
+      // calling router.refresh() alongside push() to prevent competing fetches.
       router.push(next);
-      router.refresh();
     } catch (err) {
-      setError((err instanceof Error ? err.message : undefined) || "An unexpected error occurred.");
+      setError(formatAuthRequestError(err));
       setLoading(false);
     }
   };
@@ -59,12 +60,8 @@ function LoginForm() {
 
     const redirectUrl = `${appOrigin()}/auth/callback?next=${encodeURIComponent(next)}`;
 
-    // See the matching handler in signup/page.tsx. `supabase()` throws when the
-    // build-time NEXT_PUBLIC_* config is missing; unhandled, that latched
-    // `oauthLoading` true and disabled the password form too, because the email
-    // button is gated on `loading || oauthLoading`.
     try {
-      const { error: oAuthError } = await supabase().auth.signInWithOAuth({
+      const { data, error: oAuthError } = await supabase().auth.signInWithOAuth({
         provider: "google",
         options: {
           redirectTo: redirectUrl,
@@ -72,14 +69,24 @@ function LoginForm() {
       });
 
       if (oAuthError) {
-        setError(oAuthError.message);
+        setError(formatAuthRequestError(oAuthError));
+        setOauthLoading(false);
+        return;
       }
+
+      if (!data?.url) {
+        setError("Could not start Google sign-in. Please try again.");
+        setOauthLoading(false);
+        return;
+      }
+      // Keep `oauthLoading` true while the browser completes the external redirect.
     } catch (err) {
       setError(
-        (err instanceof Error ? err.message : undefined) ||
+        formatAuthRequestError(
+          err,
           "Could not start Google sign-in. Please try again."
+        )
       );
-    } finally {
       setOauthLoading(false);
     }
   };

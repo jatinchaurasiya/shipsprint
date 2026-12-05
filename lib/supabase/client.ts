@@ -2,6 +2,7 @@
 
 import { createBrowserClient } from "@supabase/ssr";
 import { publicEnv } from "@/lib/env";
+import { createTimedFetch } from "@/lib/supabase/fetch";
 
 type BrowserClient = ReturnType<typeof createBrowserClient>;
 
@@ -22,7 +23,10 @@ export function createClient(): BrowserClient {
     const env = publicEnv();
     cached = createBrowserClient(
       env.NEXT_PUBLIC_SUPABASE_URL,
-      env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+      env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+      {
+        global: { fetch: createTimedFetch() },
+      }
     );
   }
   return cached;

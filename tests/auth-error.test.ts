@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { loginErrorMessage } from "@/lib/auth-error";
+import { formatAuthRequestError, loginErrorMessage } from "@/lib/auth-error";
 
 /**
  * H11 regression guard — the login page must not double-decode `?error=`.
@@ -66,5 +66,31 @@ describe("H11 — login page uses the safe helper", () => {
 
   it("initialises the error state through loginErrorMessage", () => {
     expect(src).toMatch(/loginErrorMessage\(errorParam\)/);
+  });
+});
+
+describe("formatAuthRequestError()", () => {
+  it("maps TimeoutError and AbortError to a clear timeout message", () => {
+    expect(
+      formatAuthRequestError(new DOMException("The signal timed out", "TimeoutError"))
+    ).toMatch(/took too long to respond/i);
+    expect(
+      formatAuthRequestError(new DOMException("Aborted", "AbortError"))
+    ).toMatch(/took too long to respond/i);
+  });
+
+  it("maps Failed to fetch to a connection message", () => {
+    expect(formatAuthRequestError(new TypeError("Failed to fetch"))).toMatch(
+      /could not reach the authentication service/i
+    );
+  });
+
+  it("preserves normal auth messages and falls back when empty", () => {
+    expect(formatAuthRequestError(new Error("User already registered"))).toBe(
+      "User already registered"
+    );
+    expect(formatAuthRequestError(null, "Fallback message")).toBe(
+      "Fallback message"
+    );
   });
 });
