@@ -108,12 +108,30 @@ export function SiteFooter() {
                 </a>
               </li>
             </ul>
-            <nav aria-label="Footer" className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-[13px] leading-none text-zinc-300">
+            <nav aria-label="Footer" className="mt-8 flex flex-wrap gap-x-5 gap-y-3 text-[13px] leading-none text-zinc-300">
               <Link href="/pricing" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
                 Pricing
               </Link>
               <Link href="/faq" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
                 FAQ
+              </Link>
+              <Link href="/examples" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
+                Examples
+              </Link>
+              <Link href="/about" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
+                About
+              </Link>
+              <Link href="/ios-app-landing-page" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
+                iOS Apps
+              </Link>
+              <Link href="/android-app-landing-page" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
+                Android Apps
+              </Link>
+              <Link href="/tools/privacy-policy-generator" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
+                Privacy Generator
+              </Link>
+              <Link href="/compare/shipsprint-vs-carrd" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
+                vs Carrd
               </Link>
               <Link href="/terms" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
                 Terms

@@ -244,4 +244,116 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
       );
     }
   });
+
+  it("all 11 Phase 5 P1 routes are in marketing paths, sitemap, llms.txt, pass metadata bounds and SlopMonster", async () => {
+    const { isMarketingPath } = await import("@/lib/consent");
+    const { resolveSitemapEntries } = await import("@/lib/sitemap");
+    const { GET: getLlms } = await import("@/app/llms.txt/route");
+    const { USE_CASE_PAGES } = await import("@/lib/use-case-pages");
+    const { COMPARE_PAGES } = await import("@/lib/compare-pages");
+    const { generatePrivacyPolicy } = await import("@/lib/legal-pages");
+
+    const p1Paths = [
+      "/ios-app-landing-page",
+      "/android-app-landing-page",
+      "/app-store-landing-page",
+      "/use-cases/app-launch",
+      "/examples",
+      "/compare/shipsprint-vs-carrd",
+      "/compare/shipsprint-vs-framer",
+      "/compare/shipsprint-vs-applaunchflow",
+      "/compare/shipsprint-vs-superapp",
+      "/tools/privacy-policy-generator",
+      "/about",
+    ];
+
+    const sitemapEntries = await resolveSitemapEntries("shipsprint.site");
+    const sitemapUrls = new Set(sitemapEntries.map((entry) => entry.url));
+
+    const llmsRes = await getLlms(
+      new Request("https://shipsprint.site/llms.txt", {
+        headers: { host: "shipsprint.site" },
+      }) as any
+    );
+    expect(llmsRes.status).toBe(200);
+    const llmsBody = await llmsRes.text();
+
+    for (const routePath of p1Paths) {
+      expect(isMarketingPath(routePath), `isMarketingPath(${routePath})`).toBe(true);
+      expect(sitemapUrls.has(`https://shipsprint.site${routePath}`), `sitemap has ${routePath}`).toBe(
+        true
+      );
+      expect(llmsBody, `llms.txt has ${routePath}`).toContain(`https://shipsprint.site${routePath}`);
+    }
+
+    for (const [key, page] of Object.entries(USE_CASE_PAGES)) {
+      expect(page.titleTag.length, `${key} title <= 60`).toBeLessThanOrEqual(60);
+      expect(page.metaDescription.length, `${key} desc >= 120`).toBeGreaterThanOrEqual(120);
+      expect(page.metaDescription.length, `${key} desc <= 155`).toBeLessThanOrEqual(155);
+      const chunks = [
+        page.eyebrow,
+        page.h1,
+        page.lead,
+        page.answerHeading,
+        page.answerBody,
+        page.checklistTitle,
+        ...page.checklistItems,
+        ...page.highlights.map((h) => `${h.title} ${h.body}`),
+        ...page.faqs.map((f) => `${f.q} ${f.a}`),
+      ];
+      for (const chunk of chunks) {
+        const audit = auditCopy(chunk, { allowProof: true });
+        expect(audit.isClean, `UseCase ${key} slop: ${JSON.stringify(audit.hits)}`).toBe(true);
+      }
+    }
+
+    for (const [key, page] of Object.entries(COMPARE_PAGES)) {
+      expect(page.titleTag.length, `${key} title <= 60`).toBeLessThanOrEqual(60);
+      expect(page.metaDescription.length, `${key} desc >= 120`).toBeGreaterThanOrEqual(120);
+      expect(page.metaDescription.length, `${key} desc <= 155`).toBeLessThanOrEqual(155);
+      const chunks = [
+        page.eyebrow,
+        page.h1,
+        page.lead,
+        page.verdictTitle,
+        page.verdictBody,
+        ...page.rows.map((r) => `${r.dimension} ${r.shipsprint} ${r.competitor}`),
+        ...page.chooseShipSprint,
+        ...page.chooseCompetitor,
+        ...page.faqs.map((f) => `${f.q} ${f.a}`),
+      ];
+      for (const chunk of chunks) {
+        const audit = auditCopy(chunk, { allowProof: true });
+        expect(audit.isClean, `Compare ${key} slop: ${JSON.stringify(audit.hits)}`).toBe(true);
+      }
+    }
+
+    for (const pagePath of [
+      "app/examples/page.tsx",
+      "app/about/page.tsx",
+      "app/tools/privacy-policy-generator/page.tsx",
+    ]) {
+      const src = read(pagePath);
+      expect(src, pagePath).toContain("export const revalidate = 300");
+      expect(src, pagePath).toContain("buildMarketingMetadata");
+      const titleMatch = src.match(/title:\s*"([^"]+)"/);
+      const descMatch = src.match(/description:\s*\n?\s*"([^"]+)"/);
+      expect(titleMatch?.[1]?.length, `${pagePath} title <= 60`).toBeLessThanOrEqual(60);
+      expect(descMatch?.[1]?.length, `${pagePath} desc >= 120`).toBeGreaterThanOrEqual(120);
+      expect(descMatch?.[1]?.length, `${pagePath} desc <= 155`).toBeLessThanOrEqual(155);
+    }
+
+    const legacyPolicy = generatePrivacyPolicy("MyApp", "a@b.com");
+    expect(legacyPolicy).toContain("Apple App Store and Google Play");
+    expect(legacyPolicy).toContain("Account Deletion");
+
+    const iosNoAccountPolicy = generatePrivacyPolicy("MyApp", "a@b.com", {
+      platform: "ios",
+      collectAccount: false,
+    });
+    expect(iosNoAccountPolicy).not.toContain("request the deletion of your account");
+    expect(iosNoAccountPolicy).not.toContain("Google Play");
+    expect(iosNoAccountPolicy).toContain("Apple App Store");
+    expect(iosNoAccountPolicy).toContain("does not require user accounts");
+  });
 });

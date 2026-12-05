@@ -1,11 +1,97 @@
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 import type { SitePage } from "@/types/database";
 
+export interface PrivacyPolicyOptions {
+  platform?: "both" | "ios" | "android";
+  collectAccount?: boolean;
+  collectAnalytics?: boolean;
+  pushNotifications?: boolean;
+  mediaAccess?: boolean;
+  inAppPurchases?: boolean;
+}
+
 export function generatePrivacyPolicy(
   appName: string,
-  contactEmail: string = "support@example.com"
+  contactEmail: string = "support@example.com",
+  options: PrivacyPolicyOptions = {}
 ): string {
+  const {
+    platform = "both",
+    collectAccount = true,
+    collectAnalytics = true,
+    pushNotifications = true,
+    mediaAccess = true,
+    inAppPurchases = true,
+  } = options;
+
   const date = new Date().toISOString().split("T")[0];
+  const storeText =
+    platform === "ios"
+      ? "Apple App Store"
+      : platform === "android"
+        ? "Google Play Store"
+        : "Apple App Store and Google Play";
+
+  const infoBullets: string[] = [];
+  if (collectAccount) {
+    infoBullets.push(
+      "- **Account Information:** If you create an account, we may collect your email address, display name, and authentication credentials."
+    );
+  }
+  if (collectAnalytics) {
+    infoBullets.push(
+      `- **Usage & Diagnostics Data:** In accordance with ${storeText} guidelines, we collect anonymized telemetry data (such as app launch times, crash logs, and session durations) to identify bugs and optimize performance.`
+    );
+  }
+  if (pushNotifications) {
+    infoBullets.push(
+      "- **Device Information:** Device model, operating system version, and unique device identifiers necessary for push notifications."
+    );
+  }
+  if (infoBullets.length === 0) {
+    infoBullets.push(
+      "- **Minimal Local Storage:** This application is designed to run on-device without collecting personal user accounts or behavioral analytics."
+    );
+  }
+
+  const permissionBullets: string[] = [];
+  if (pushNotifications) {
+    permissionBullets.push(
+      "- **Notifications:** To deliver transactional updates and service alerts. You can opt out at any time in device settings."
+    );
+  }
+  if (mediaAccess) {
+    permissionBullets.push(
+      "- **Photos / Storage:** Only requested when you explicitly choose to upload images or export content within the app."
+    );
+  }
+
+  const providerBullets: string[] = [];
+  if (collectAccount) {
+    providerBullets.push("- Cloud storage and backend authentication");
+  }
+  if (collectAnalytics) {
+    providerBullets.push("- Crash reporting and performance monitoring");
+  }
+  if (inAppPurchases) {
+    providerBullets.push(`- In-App Purchase and subscription management via ${storeText}`);
+  }
+  if (providerBullets.length === 0) {
+    providerBullets.push("- Platform hosting and store distribution infrastructure");
+  }
+
+  const deletionSection = collectAccount
+    ? `In accordance with ${
+        platform === "android"
+          ? "Google Play policy"
+          : platform === "ios"
+            ? "Apple App Store Review Guideline 5.1.1(v)"
+            : "Apple App Store Review Guideline 5.1.1(v) and Google Play policy"
+      }:
+- You have the absolute right to request the deletion of your account and all associated personal data at any time.
+- To initiate account deletion, visit our in-app settings or email our data protection team directly at [${contactEmail}](mailto:${contactEmail}). All data will be purged within 30 days of request receipt.`
+    : `Because ${appName} does not require user accounts, you can clear local app data directly by deleting the application from your device. For any privacy questions, email [${contactEmail}](mailto:${contactEmail}).`;
+
   return `# Privacy Policy for ${appName}
 
 **Effective Date:** ${date}  
@@ -19,36 +105,33 @@ Thank you for choosing **${appName}**. We are committed to protecting your perso
 
 We only collect information necessary to provide and improve the ${appName} experience:
 
-- **Account Information:** If you create an account, we may collect your email address, display name, and authentication credentials.
-- **Usage & Diagnostics Data:** In accordance with Apple App Store and Google Play guidelines, we collect anonymized telemetry data (such as app launch times, crash logs, and session durations) to identify bugs and optimize performance.
-- **Device Information:** Device model, operating system version, and unique device identifiers necessary for push notifications.
+${infoBullets.join("\n")}
 
-### 2. Device Permissions
+${
+  permissionBullets.length > 0
+    ? `### 2. Device Permissions
 
 Depending on your use of ${appName}, the app may request access to:
-- **Notifications:** To deliver transactional updates and service alerts. You can opt out at any time in device settings.
-- **Photos / Storage:** Only requested when you explicitly choose to upload images or export content within the app.
+${permissionBullets.join("\n")}
 
-### 3. Third-Party Service Providers
+`
+    : ""
+}### ${permissionBullets.length > 0 ? "3" : "2"}. Third-Party Service Providers
 
 We may employ third-party companies and individuals to facilitate our service:
-- Cloud storage and backend authentication
-- Crash reporting and performance monitoring
-- In-App Purchase and subscription management via Apple App Store or Google Play Store
+${providerBullets.join("\n")}
 
 These third parties have access to your personal information only to perform specific tasks on our behalf and are obligated not to disclose or use it for any other purpose.
 
-### 4. Data Retention & Account Deletion
+### ${permissionBullets.length > 0 ? "4" : "3"}. Data Retention & Account Deletion
 
-In accordance with Apple App Store Review Guideline 5.1.1(v) and Google Play policy:
-- You have the absolute right to request the deletion of your account and all associated personal data at any time.
-- To initiate account deletion, visit our in-app settings or email our data protection team directly at [${contactEmail}](mailto:${contactEmail}). All data will be purged within 30 days of request receipt.
+${deletionSection}
 
-### 5. Children's Privacy
+### ${permissionBullets.length > 0 ? "5" : "4"}. Children's Privacy
 
 ${appName} does not knowingly collect personally identifiable information from children under the age of 13. If you believe your child has provided us with personal information, please contact us immediately.
 
-### 6. Contact Us
+### ${permissionBullets.length > 0 ? "6" : "5"}. Contact Us
 
 If you have questions or suggestions about our Privacy Policy, please contact us at:  
 📧 **[${contactEmail}](mailto:${contactEmail})**
