@@ -72,24 +72,60 @@ export function buildBreadcrumbNode(items: BreadcrumbItem[]): Record<string, unk
   };
 }
 
-export function buildSubpageEntityGraph(items: BreadcrumbItem[]): Record<string, unknown> {
+export function buildSubpageEntityGraph(
+  items: BreadcrumbItem[],
+  offers?: Record<string, unknown>[]
+): Record<string, unknown> {
   const baseUrl = `${LEGAL_ENTITY.website}/`;
+  const graph: Record<string, unknown>[] = [
+    buildOrganizationNode(),
+    {
+      "@type": "WebSite",
+      "@id": `${baseUrl}#website`,
+      url: baseUrl,
+      name: LEGAL_ENTITY.brand,
+      description: PLATFORM_ENTITY_DESCRIPTION,
+      publisher: {
+        "@id": `${baseUrl}#organization`,
+      },
+    },
+    buildBreadcrumbNode(items),
+  ];
+
+  if (offers) {
+    graph.push(buildSoftwareNode(offers));
+  }
+
   return {
     "@context": "https://schema.org",
-    "@graph": [
-      buildOrganizationNode(),
-      {
-        "@type": "WebSite",
-        "@id": `${baseUrl}#website`,
-        url: baseUrl,
-        name: LEGAL_ENTITY.brand,
-        description: PLATFORM_ENTITY_DESCRIPTION,
-        publisher: {
-          "@id": `${baseUrl}#organization`,
-        },
-      },
-      buildBreadcrumbNode(items),
+    "@graph": graph,
+  };
+}
+
+export function buildSoftwareNode(offers: Record<string, unknown>[]): Record<string, unknown> {
+  const baseUrl = `${LEGAL_ENTITY.website}/`;
+
+  return {
+    "@type": "SoftwareApplication",
+    "@id": `${baseUrl}#software`,
+    name: LEGAL_ENTITY.brand,
+    url: baseUrl,
+    description: PLATFORM_ENTITY_DESCRIPTION,
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Web",
+    image: `${LEGAL_ENTITY.website}/og-image.jpg`,
+    screenshot: `${LEGAL_ENTITY.website}/shipsprint-phone-mockup.png`,
+    featureList: [
+      "No-code iOS and Android app landing pages",
+      "Official App Store and Google Play badges with QR codes",
+      "Real iPhone device preview frames",
+      "Custom domains with automatic Let's Encrypt TLS",
+      "Cookieless store tap tracking",
     ],
+    publisher: {
+      "@id": `${baseUrl}#organization`,
+    },
+    ...(offers.length > 0 ? { offers } : {}),
   };
 }
 
@@ -110,28 +146,7 @@ export function buildPlatformEntityGraph(offers: Record<string, unknown>[]): Rec
           "@id": `${baseUrl}#organization`,
         },
       },
-      {
-        "@type": "SoftwareApplication",
-        "@id": `${baseUrl}#software`,
-        name: LEGAL_ENTITY.brand,
-        url: baseUrl,
-        description: PLATFORM_ENTITY_DESCRIPTION,
-        applicationCategory: "BusinessApplication",
-        operatingSystem: "Web",
-        image: `${LEGAL_ENTITY.website}/og-image.jpg`,
-        screenshot: `${LEGAL_ENTITY.website}/shipsprint-phone-mockup.png`,
-        featureList: [
-          "No-code iOS and Android app landing pages",
-          "Official App Store and Google Play badges with QR codes",
-          "Real iPhone device preview frames",
-          "Custom domains with automatic Let's Encrypt TLS",
-          "Cookieless store tap tracking",
-        ],
-        publisher: {
-          "@id": `${baseUrl}#organization`,
-        },
-        ...(offers.length > 0 ? { offers } : {}),
-      },
+      buildSoftwareNode(offers),
     ],
   };
 }

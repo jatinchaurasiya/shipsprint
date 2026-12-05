@@ -100,7 +100,7 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     expect(res.headers.get("location")).toBe("https://shipsprint.site/sitemap.xml");
   });
 
-  it("/llms.txt returns 200 text/plain with entity summary and expected hub links on root domain", async () => {
+  it("/llms.txt returns 200 text/plain with single-layout summary and hub links on root domain", async () => {
     const { GET: getLlms } = await import("@/app/llms.txt/route");
     const req = new Request("https://shipsprint.site/llms.txt", {
       headers: { host: "shipsprint.site" },
@@ -112,14 +112,14 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     const body = await res.text();
     expect(body).toContain("# ShipSprint");
     expect(body).toContain("Jatin Chaurasiya");
+    expect(body).toContain("single flagship landing page layout");
     expect(body).toContain("https://shipsprint.site/");
     expect(body).toContain("https://shipsprint.site/pricing");
-    expect(body).toContain("https://shipsprint.site/templates");
-    expect(body).toContain("https://shipsprint.site/about");
-    expect(body).toContain("https://shipsprint.site/tools/privacy-policy-generator");
+    expect(body).toContain("https://shipsprint.site/faq");
+    expect(body).not.toContain("/templates");
   });
 
-  it("static platform sitemap entries emit deterministic lastModified and only shipsprint.site URLs across calls", async () => {
+  it("static platform sitemap entries emit deterministic lastModified and include /pricing and /faq", async () => {
     const { resolveSitemapEntries } = await import("@/lib/sitemap");
     const first = await resolveSitemapEntries("shipsprint.site");
     await new Promise((r) => setTimeout(r, 15));
@@ -127,6 +127,8 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     const firstHome = first.find((e) => e.url === "https://shipsprint.site/");
     const secondHome = second.find((e) => e.url === "https://shipsprint.site/");
     expect(firstHome?.lastModified).toEqual(secondHome?.lastModified);
+    expect(first.some((e) => e.url === "https://shipsprint.site/pricing")).toBe(true);
+    expect(first.some((e) => e.url === "https://shipsprint.site/faq")).toBe(true);
     expect(first.every((e) => e.url.startsWith("https://shipsprint.site/"))).toBe(true);
   });
 
@@ -208,6 +210,38 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
       expect(desc.length, `${legalFile} desc length`).toBeGreaterThanOrEqual(120);
       expect(desc.length, `${legalFile} desc length`).toBeLessThanOrEqual(155);
       expect(desc, `${legalFile} desc brand echo`).not.toContain("ShipSprint");
+    }
+  });
+
+  it("/pricing and /faq metadata, marketing paths, and FAQ copy pass SEO and SlopMonster checks", async () => {
+    const { isMarketingPath } = await import("@/lib/consent");
+    const { HOME_FAQS, PRICING_FAQS, FAQ_CATEGORIES } = await import("@/lib/faq-data");
+
+    expect(isMarketingPath("/pricing")).toBe(true);
+    expect(isMarketingPath("/faq")).toBe(true);
+
+    for (const pagePath of ["app/pricing/page.tsx", "app/faq/page.tsx"]) {
+      const src = read(pagePath);
+      expect(src, pagePath).toContain("export const revalidate = 300");
+      expect(src, pagePath).toContain("buildMarketingMetadata");
+      const titleMatch = src.match(/title:\s*"([^"]+)"/);
+      const descMatch = src.match(/description:\s*\n?\s*"([^"]+)"/);
+      expect(titleMatch?.[1]?.length).toBeLessThanOrEqual(60);
+      expect(descMatch?.[1]?.length).toBeGreaterThanOrEqual(120);
+      expect(descMatch?.[1]?.length).toBeLessThanOrEqual(155);
+    }
+
+    const allFaqs = [
+      ...HOME_FAQS,
+      ...PRICING_FAQS,
+      ...FAQ_CATEGORIES.flatMap((c) => c.items),
+    ];
+    for (const item of allFaqs) {
+      // Plan limits (e.g. 100 subscribers / 100 signups) are verified constants from lib/plans.ts.
+      const audit = auditCopy(`${item.q} ${item.a}`, { allowProof: true });
+      expect(audit.isClean, `SlopMonster hit in FAQ ${item.id}: ${JSON.stringify(audit.hits)}`).toBe(
+        true
+      );
     }
   });
 });

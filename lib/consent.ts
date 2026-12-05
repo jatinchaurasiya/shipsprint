@@ -53,7 +53,7 @@ export function hasAnalyticsConsent(
  * The public marketing surface: the homepage and the static legal pages.
  * Everything else (dashboard, auth, customer sites) is excluded.
  */
-const MARKETING_PATHS = new Set(["/", "/imprint", "/privacy", "/terms"]);
+const MARKETING_PATHS = new Set(["/", "/pricing", "/faq", "/imprint", "/privacy", "/terms"]);
 
 /** Normalizes a trailing slash so `/privacy/` and `/privacy` both match. */
 function normalizePath(pathname: string): string {

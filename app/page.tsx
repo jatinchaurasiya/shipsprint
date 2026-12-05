@@ -5,7 +5,7 @@ import "@fontsource/plus-jakarta-sans/700.css";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { ShipSprintLogo } from "@/components/brand/logo";
+import { MarketingHeader } from "@/components/marketing/marketing-header";
 import { SiteFooter } from "@/components/brand/site-footer";
 import { HowItWorksSection } from "@/components/marketing/how-it-works";
 import {
@@ -13,13 +13,11 @@ import {
   buildPlatformEntityGraph,
 } from "@/components/seo/json-ld";
 import { unstable_cache } from "next/cache";
-import {
-  fetchCatalogue,
-  groupTiers,
-  type CatalogueResult,
-} from "@/lib/catalogue";
+import { groupTiers } from "@/lib/catalogue";
+import { HOME_FAQS } from "@/lib/faq-data";
 import { fetchPlatformMetrics } from "@/lib/metrics";
 import { FREE_PLAN, formatPrice, PLAN_FEATURES, planForDisplay } from "@/lib/plans";
+import { buildSoftwareOffers, getCatalogue } from "@/lib/pricing-data";
 import {
   PLATFORM_HOME_DESCRIPTION,
   PLATFORM_HOME_TITLE,
@@ -35,72 +33,6 @@ export const metadata: Metadata = buildMarketingMetadata({
   description: PLATFORM_HOME_DESCRIPTION,
   path: "/",
 });
-
-const HOME_FAQS = [
-  {
-    q: "What is ShipSprint?",
-    a: "ShipSprint is a no-code app landing page builder for indie iOS and Android developers. You paste your App Store and Google Play links, upload screenshots and your app icon, and publish a mobile-first product page on a shipsprint.site subdomain or your own custom domain without writing frontend code.",
-  },
-  {
-    q: "How much does an app landing page cost on ShipSprint?",
-    a: "You can start on the Free plan at $0 forever, which includes 1 published landing page on a shipsprint.site subdomain. Paid plans start at $3.99/month (or $35.99/year) for Basic with 3 landing pages, a custom domain with automatic SSL, and 7-day analytics, or Pro for up to 10 pages and unlimited blog pages.",
-  },
-  {
-    q: "Does ShipSprint work for both iOS (App Store) and Android (Google Play)?",
-    a: "Yes. Every ShipSprint landing page supports both Apple App Store and Google Play Store links, official store badges, and direct QR codes. You can link one store at launch and add the second store link later without changing your layout.",
-  },
-  {
-    q: "Can I connect my own custom domain with automatic SSL?",
-    a: "Yes. On Basic and Pro plans, you can connect any custom domain such as myapp.com. ShipSprint provisions and renews Let's Encrypt TLS certificates automatically at the Caddy edge so your app landing page serves over HTTPS with no manual server setup.",
-  },
-  {
-    q: "Do Apple and Google require a privacy policy URL for mobile apps?",
-    a: "Yes. Both Apple App Store Connect and Google Play Console require a publicly accessible privacy policy URL before you can submit or update an app. Paid ShipSprint plans include hosted privacy policy and terms pages on your app domain so your store submission links stay in one place.",
-  },
-  {
-    q: "How is ShipSprint different from Carrd or Framer for app landing pages?",
-    a: "General website builders give you a blank canvas where you have to wire up device frames, store badges, legal pages, and analytics yourself. ShipSprint gives every app a conversion-focused layout built around iOS and Android downloads, with native store buttons, cookieless tap tracking, and automatic SSL built in.",
-  },
-] as const;
-
-/**
- * Prices come from the `products` table, not from literals in this file.
- * Cached for five minutes so the marketing page stays a static, cacheable
- * document rather than a per-request render.
- *
- * M1: a failed fetch is thrown so it is not cached for the whole window, and
- * the page catches it and renders an explicit unavailable state. The page can
- * never silently degrade to free-only pricing.
- */
-class CatalogueUnavailableError extends Error {
-  constructor(readonly result: Extract<CatalogueResult, { ok: false }>) {
-    super(result.detail);
-    this.name = "CatalogueUnavailableError";
-  }
-}
-
-const getCachedCatalogue = unstable_cache(
-  async (): Promise<Extract<CatalogueResult, { ok: true }>> => {
-    const result = await fetchCatalogue();
-    if (!result.ok) throw new CatalogueUnavailableError(result);
-    return result;
-  },
-  ["pricing-catalogue"],
-  { revalidate: 300, tags: ["catalogue"] }
-);
-
-async function getCatalogue(): Promise<CatalogueResult> {
-  try {
-    return await getCachedCatalogue();
-  } catch (error) {
-    if (error instanceof CatalogueUnavailableError) return error.result;
-    return {
-      ok: false,
-      reason: "fetch_failed",
-      detail: error instanceof Error ? error.message : String(error),
-    };
-  }
-}
 
 const getMetrics = unstable_cache(fetchPlatformMetrics, ["platform-metrics"], {
   revalidate: 300,
@@ -120,40 +52,7 @@ export default async function HomePage() {
   const { tiers, incomplete } = groupTiers(plans, products, planForDisplay);
   const pricingUnavailable = !catalogue.ok || incomplete.length > 0;
 
-  const schemaOffers: Record<string, unknown>[] = [
-    {
-      "@type": "Offer",
-      name: "Free",
-      price: "0",
-      priceCurrency: "USD",
-      availability: "https://schema.org/OnlineOnly",
-      url: "https://shipsprint.site/signup",
-    },
-    ...tiers.flatMap((tier) => {
-      const items: Record<string, unknown>[] = [];
-      if (tier.monthly) {
-        items.push({
-          "@type": "Offer",
-          name: `${tier.plan.name} (Monthly)`,
-          price: (tier.monthly.price_cents / 100).toFixed(2),
-          priceCurrency: "USD",
-          availability: "https://schema.org/OnlineOnly",
-          url: `https://shipsprint.site/signup?plan=${tier.monthly.id}`,
-        });
-      }
-      if (tier.yearly) {
-        items.push({
-          "@type": "Offer",
-          name: `${tier.plan.name} (Yearly)`,
-          price: (tier.yearly.price_cents / 100).toFixed(2),
-          priceCurrency: "USD",
-          availability: "https://schema.org/OnlineOnly",
-          url: `https://shipsprint.site/signup?plan=${tier.yearly.id}`,
-        });
-      }
-      return items;
-    }),
-  ];
+  const schemaOffers = buildSoftwareOffers(tiers);
 
   return (
     <div className="min-h-screen bg-white font-sans text-[#131313] antialiased selection:bg-[#131313] selection:text-white dark:bg-zinc-950 dark:text-zinc-50 dark:selection:bg-zinc-50 dark:selection:text-zinc-950">
@@ -165,45 +64,7 @@ export default async function HomePage() {
         Skip to content
       </a>
 
-      {/* N5 floating pill */}
-      <div className="sticky top-0 z-[300] px-4 pt-4">
-        <header className="mx-auto flex min-h-14 w-full max-w-3xl items-center justify-between gap-3 rounded-full border border-zinc-200 bg-white/95 py-1.5 pl-4 pr-2 shadow-[0_8px_24px_-12px_rgb(0,0,0,0.18)] sm:bg-white/90 sm:py-2 sm:pl-5 sm:backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/95 sm:dark:bg-zinc-900/90">
-          <ShipSprintLogo href="/" size="sm" />
-          <nav aria-label="Primary" className="hidden items-center gap-5 text-[13px] font-medium text-[#505050] sm:flex dark:text-zinc-300">
-            <a href="#impacts" className="whitespace-nowrap transition-colors hover:text-[#131313] active:text-[#131313] dark:hover:text-white">
-              Overview
-            </a>
-            <a href="#features" className="whitespace-nowrap transition-colors hover:text-[#131313] active:text-[#131313] dark:hover:text-white">
-              Features
-            </a>
-            <a href="#how" className="whitespace-nowrap transition-colors hover:text-[#131313] active:text-[#131313] dark:hover:text-white">
-              How it works
-            </a>
-            <a href="#pricing" className="whitespace-nowrap transition-colors hover:text-[#131313] active:text-[#131313] dark:hover:text-white">
-              Pricing
-            </a>
-            <a href="#faq" className="whitespace-nowrap transition-colors hover:text-[#131313] active:text-[#131313] dark:hover:text-white">
-              FAQ
-            </a>
-          </nav>
-          <div className="flex items-center gap-1.5 leading-none sm:gap-2">
-            <Link
-              href="/login"
-              className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium text-[#505050] transition-colors hover:text-[#131313] active:text-[#131313] sm:min-h-0 sm:py-2 dark:text-zinc-300 dark:hover:text-white"
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/signup"
-              data-ml-goal="signup_click"
-              className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-full bg-[#131313] px-4 text-[13px] font-medium text-white transition-colors hover:bg-black active:bg-black active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55 sm:min-h-0 sm:py-2 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-white"
-            >
-              <span>Get started</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          </div>
-        </header>
-      </div>
+      <MarketingHeader activePath="/" />
 
       <main id="main">
         {/* Hero — full-bleed blue panel mirroring the reference: white promise
@@ -691,27 +552,45 @@ export default async function HomePage() {
               );
             })}
           </div>
+          <div className="mt-8 text-center">
+            <Link
+              href="/pricing"
+              className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-300 px-5 py-2 text-xs font-semibold text-[#131313] transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-900"
+            >
+              <span>Compare full plan details</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
         </section>
 
         {/* FAQ — AEO extractable Q&A block */}
         <section id="faq" className="mx-auto w-full max-w-6xl scroll-mt-24 border-t border-zinc-200 px-4 py-16 sm:px-6 md:py-24 lg:px-8 dark:border-zinc-800">
-          <div className="block max-w-2xl">
-            <p className="inline-flex rounded-full border border-zinc-200 bg-white px-3 py-1 text-[11px] font-semibold tracking-widest whitespace-nowrap text-[#505050] uppercase dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
-              FAQ
-            </p>
-            <h2 className="section__title mt-4 font-display text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-              Common questions before you launch.
-            </h2>
-            <p className="mt-3 max-w-[60ch] text-sm text-[#505050] sm:text-base dark:text-zinc-300">
-              Clear answers about pricing, iOS and Android support, custom domains,
-              and app store submission links.
-            </p>
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="block max-w-2xl">
+              <p className="inline-flex rounded-full border border-zinc-200 bg-white px-3 py-1 text-[11px] font-semibold tracking-widest whitespace-nowrap text-[#505050] uppercase dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
+                FAQ
+              </p>
+              <h2 className="section__title mt-4 font-display text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+                Common questions before you launch.
+              </h2>
+              <p className="mt-3 max-w-[60ch] text-sm text-[#505050] sm:text-base dark:text-zinc-300">
+                Clear answers about pricing, iOS and Android support, custom domains,
+                and app store submission links.
+              </p>
+            </div>
+            <Link
+              href="/faq"
+              className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-300 px-5 py-2 text-xs font-semibold text-[#131313] transition-colors hover:bg-zinc-50 sm:min-h-0 dark:border-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-900"
+            >
+              <span>Read all FAQs</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
           </div>
 
           <dl className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
             {HOME_FAQS.map((item) => (
               <div
-                key={item.q}
+                key={item.id}
                 className="rounded-3xl border border-zinc-200 bg-[#f7f7f7] p-6 dark:border-zinc-800 dark:bg-zinc-900/40"
               >
                 <dt>

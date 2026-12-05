@@ -258,6 +258,18 @@ export async function resolveSitemapEntries(
       priority: 1.0,
     },
     {
+      url: `${baseUrl}/pricing`,
+      lastModified: staticLastMod,
+      changeFrequency: "weekly",
+      priority: 0.9,
+    },
+    {
+      url: `${baseUrl}/faq`,
+      lastModified: staticLastMod,
+      changeFrequency: "weekly",
+      priority: 0.8,
+    },
+    {
       url: `${baseUrl}/terms`,
       lastModified: staticLastMod,
       changeFrequency: "monthly",
