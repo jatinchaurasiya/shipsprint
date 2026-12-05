@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 // Self-hosted via Fontsource (npm-bundled, zero build-time network).
 // next/font/google was removed: it fetches from fonts.googleapis.com during
 // `next build` and breaks CI/Docker builds (Turbopack:
@@ -75,11 +76,15 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  // Reading x-nonce opts pages into dynamic rendering so Next.js 16 attaches
+  // the per-request CSP nonce to framework chunks and RSC hydration scripts.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+
   return (
     <html
       lang="en"
@@ -89,7 +94,7 @@ export default function RootLayout({
         {/* Third-party analytics (GTM + Minilytics) are consent-gated and
             scoped to the marketing surface only — see AnalyticsConsent. They no
             longer load on the dashboard, auth pages, or customer sites (H4). */}
-        <AnalyticsConsent />
+        <AnalyticsConsent nonce={nonce} />
         <SmoothScrollProvider>{children}</SmoothScrollProvider>
       </body>
     </html>

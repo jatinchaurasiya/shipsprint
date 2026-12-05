@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
+import { buildCsp, generateCspNonce, type Surface } from "@/lib/csp";
 import {
   canonicalOrigin,
   postSignupDestination,
@@ -9,15 +10,12 @@ import {
 /**
  * Network boundary for the app.
  *
- * Two responsibilities:
- *   1. Auth redirects and session refresh, for the dashboard only.
+ * Three responsibilities:
+ *   1. Auth redirects and session refresh, for the dashboard and auth entry pages.
  *   2. Rewriting customer subdomains and custom domains to /site/[lookup].
- *
- * Note on host classification: the previous implementation treated *any* host
- * that was not the root domain as a customer custom domain. That made `/`
- * render "Page Not Found" on every preview and staging host, and broke
- * `127.0.0.1` (split on "." yields "127" as the subdomain). Hosts serving the
- * app itself are now an explicit allow-list.
+ *   3. Generating a fresh per-request cryptographic CSP nonce (`x-nonce` +
+ *      `Content-Security-Policy`) on HTML surfaces so Next.js 16 hydration
+ *      scripts execute cleanly without `'unsafe-inline'` in `script-src`.
  */
 
 type HostKind = "app" | "subdomain" | "custom";
@@ -79,10 +77,6 @@ export function classifyHost(rawHost: string): { kind: HostKind; value: string |
 /**
  * Normalizes redundant `/site` or `/site/<slug>` prefixes requested on customer
  * subdomains or custom domains.
- *
- * For instance, when a visitor on `botch.shipsprint.site` clicks a link that
- * resolved to `/site/botch` or `/site/botch/privacy`, this redirects them to `/`
- * or `/privacy` respectively, preventing 404 errors.
  */
 export function stripCustomerSitePrefix(pathname: string, hostValue: string): string | null {
   if (pathname !== "/site" && !pathname.startsWith("/site/")) {
@@ -106,8 +100,6 @@ export function stripCustomerSitePrefix(pathname: string, hostValue: string): st
   const first = segments[0]!.toLowerCase();
   const hostVal = hostValue.toLowerCase();
 
-  // If the first segment is the host slug, custom prefix, or subdomain label:
-  // e.g. "botch", "custom:botch", "custom:myapp.com", or "myapp" for "myapp.com"
   if (
     first === hostVal ||
     first === `custom:${hostVal}` ||
@@ -133,21 +125,42 @@ function needsAuth(pathname: string) {
   );
 }
 
+/** Non-HTML endpoints that never render React pages or require script nonces. */
+function isNonHtmlPath(pathname: string): boolean {
+  return (
+    pathname.startsWith("/_next") ||
+    pathname.startsWith("/uploads") ||
+    pathname.startsWith("/api/") ||
+    pathname === "/api" ||
+    pathname === "/robots.txt" ||
+    pathname === "/sitemap.xml" ||
+    pathname === "/site.xml" ||
+    pathname === "/llms.txt" ||
+    pathname === "/favicon.ico"
+  );
+}
+
+function createNonceContext(request: NextRequest, surface: Surface) {
+  const nonce = generateCspNonce();
+  const csp = buildCsp(surface, {
+    nonce,
+    isDev: process.env.NODE_ENV === "development",
+    supabaseOrigin: process.env.NEXT_PUBLIC_SUPABASE_URL ?? null,
+  });
+
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", csp);
+
+  return { nonce, csp, requestHeaders };
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const rawHost = request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
   const host = classifyHost(rawHost);
 
   // If customer subdomain or custom domain, rewrite to /site/[lookup].
-  //
-  // Two kinds of paths pass through unrewritten on a customer host:
-  //   - assets the rendered site legitimately needs (_next, /uploads, favicon, robots,
-  //     sitemap) and the analytics beacon (/api/track);
-  //   - infrastructure endpoints addressed by host rather than by the public
-  //     path. /api/caddy/ask is called by Caddy itself (Host: the app service
-  //     name) as the on-demand TLS allow-list; rewriting it away made Caddy see
-  //     a 200 HTML page for every hostname and defeated the certificate
-  //     rate-limit guard. /api/health is the same class of internal endpoint.
   if (host.kind !== "app" && host.value) {
     if (
       pathname.startsWith("/_next") ||
@@ -165,10 +178,6 @@ export async function proxy(request: NextRequest) {
       return NextResponse.next();
     }
 
-    // Defensive normalization: customer domains/subdomains should never expose the
-    // internal /site or /site/<slug> prefix in their public URLs. If a visitor lands
-    // on /site/botch or /site/botch/privacy on a customer host, redirect them cleanly
-    // to / or /privacy instead of rewriting to an invalid nested path that 404s.
     const normalizedPath = stripCustomerSitePrefix(pathname, host.value);
     if (normalizedPath !== null) {
       const redirectUrl = request.nextUrl.clone();
@@ -180,25 +189,42 @@ export async function proxy(request: NextRequest) {
     const sitePrefix = host.kind === "custom" ? `custom:${host.value}` : host.value;
     const url = request.nextUrl.clone();
     url.pathname = `/site/${sitePrefix}${subpath}`;
-    return NextResponse.rewrite(url);
+
+    const { csp, requestHeaders } = createNonceContext(request, "customer");
+    const response = NextResponse.rewrite(url, {
+      request: { headers: requestHeaders },
+    });
+    response.headers.set("Content-Security-Policy", csp);
+    return response;
   }
 
-  // App host logic (shipsprint.site, localhost, etc.)
-  if (!needsAuth(pathname)) {
+  // App host non-HTML endpoints (APIs, uploads, robots/sitemaps/llms.txt).
+  if (isNonHtmlPath(pathname)) {
     return NextResponse.next();
   }
 
-  const { supabaseResponse, user } = await updateSession(request);
+  // Customer site previews rendered on the platform host (/site/<slug>) also
+  // use the strict customer CSP so they never inherit marketing analytics rules.
+  const surface: Surface =
+    pathname === "/site" || pathname.startsWith("/site/")
+      ? "customer"
+      : "marketing";
 
-  // `request.url` carries the container's own origin behind the proxy
-  // (0.0.0.0:3000), so the redirect base must come from the configured public
-  // origin — see canonicalOrigin.
+  const { csp, requestHeaders } = createNonceContext(request, surface);
+
+  if (!needsAuth(pathname)) {
+    const response = NextResponse.next({
+      request: { headers: requestHeaders },
+    });
+    response.headers.set("Content-Security-Policy", csp);
+    return response;
+  }
+
+  const { supabaseResponse, user } = await updateSession(request, requestHeaders);
   const origin = canonicalOrigin(request.url);
 
   if (pathname.startsWith("/dashboard") && !user) {
     const loginUrl = new URL("/login", origin);
-    // Preserve the query so context (e.g. ?template=, ?upgrade=) survives the
-    // login round-trip instead of silently resetting to a bare /dashboard.
     loginUrl.searchParams.set(
       "next",
       safeRedirectPath(request.nextUrl.pathname + request.nextUrl.search)
@@ -206,14 +232,6 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // An already-signed-in visitor on an auth entry page is stale navigation, so
-  // send them where that page itself would have taken them — reusing the signup
-  // form's own destination rules so a chosen ?plan= / ?template= survives
-  // (the old bare-/dashboard redirect silently discarded it, and the gallery
-  // template the user had just picked never reached the create dialog).
-  // /login honors a validated ?next= for the same reason. A next pointing back
-  // at /login or /signup would bounce an already-signed-in browser between the
-  // entry pages forever, so it degrades to /dashboard.
   if ((pathname === "/login" || pathname === "/signup") && user) {
     const destination =
       pathname === "/signup"
@@ -227,6 +245,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL(destination, origin));
   }
 
+  supabaseResponse.headers.set("Content-Security-Policy", csp);
   return supabaseResponse;
 }
 
@@ -234,7 +253,8 @@ export const config = {
   matcher: [
     /*
      * Everything except static assets. API routes are included so they can be
-     * classified, but `needsAuth` short-circuits before the session refresh.
+     * classified, but `isNonHtmlPath` / `needsAuth` short-circuits before
+     * session refresh or nonce injection.
      */
     "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)",
   ],

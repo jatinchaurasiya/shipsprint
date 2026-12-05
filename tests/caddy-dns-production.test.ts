@@ -328,16 +328,19 @@ describe("Caddy & DNS Production Verification Suite", () => {
       expect(caddy).toMatch(/write_timeout\s+30s/);
     });
 
-    it("sets a CSP on every surface (H8c)", async () => {
+    it("delegates per-request nonce CSP to Next.js proxy without conflicting static CSP in Caddyfile (H8c)", async () => {
       const fs = await import("fs");
       const path = await import("path");
       const caddy = fs.readFileSync(path.resolve(process.cwd(), "infra/Caddyfile"), "utf-8");
-      // Both the marketing and customer CSP snippets must be imported by the
-      // apex, wildcard, and custom-domain blocks — i.e. no surface is bare.
-      expect(caddy).toMatch(/import marketing_csp/);
-      expect(caddy).toMatch(/import customer_csp/);
-      // No 'unsafe-eval' anywhere (the old :443 CSP had it).
+      const proxySrc = fs.readFileSync(path.resolve(process.cwd(), "proxy.ts"), "utf-8");
+
+      // Static script-src without a nonce breaks Next.js 16 hydration; Caddy
+      // must not override proxy.ts's dynamic per-request nonce CSP.
+      expect(caddy).not.toMatch(/^\s*header\s+Content-Security-Policy\b/m);
       expect(caddy).not.toMatch(/unsafe-eval/);
+
+      expect(proxySrc).toContain("buildCsp");
+      expect(proxySrc).toContain("generateCspNonce");
     });
   });
 });

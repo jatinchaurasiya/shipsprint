@@ -1,21 +1,26 @@
 /**
- * Content-Security-Policy construction (H8).
+ * Content-Security-Policy construction (H8 + per-request nonces).
  *
- * The policy is defined once here and reused by every surface (apex/marketing,
- * customer subdomains, customer custom domains) so it cannot drift, and so it
- * is unit-tested without a running Caddy.
+ * The policy is defined once here and emitted per request by `proxy.ts` with a
+ * fresh cryptographic nonce (`x-nonce` + `Content-Security-Policy` request and
+ * response headers). Next.js 16 reads the nonce during dynamic SSR and attaches
+ * it automatically to framework bundles, chunks, RSC hydration inline scripts,
+ * and `<Script nonce={nonce}>` tags.
  *
  * Hardening goals:
- *   - No 'unsafe-eval'. The app is a Next.js standalone build; it does not need
- *     eval. (If a future dependency truly needs it, that is a build problem to
- *     fix, not a reason to keep the whole policy weak.)
- *   - 'unsafe-inline' for styles only (Next.js injects inline styles; removing
- *     it needs nonces, out of scope here). Scripts are 'self' only — no inline
- *     script, which is the XSS-critical directive.
- *   - frame-ancestors 'none' + X-Frame-Options DENY block clickjacking.
- *   - connect-src is 'self' plus the explicit analytics origins the marketing
- *     surface uses AFTER consent. Customer surfaces get 'self' only, because
- *     customer sites never load ShipSprint's analytics (H4).
+ *   - Production `script-src` never includes `'unsafe-inline'` or `'unsafe-eval'`.
+ *     Execution relies on `'nonce-<value>' 'strict-dynamic'` (with `'self'` and
+ *     explicit analytics hosts on marketing for CSP Level 2 fallback).
+ *   - `'unsafe-eval'` is permitted ONLY in `development` (`isDev: true`) for
+ *     React dev stack reconstruction, per Next.js 16 CSP guidance.
+ *   - `style-src 'self' 'unsafe-inline'` is preserved because React `style={{}}`
+ *     attributes (`style-src-attr`) and Next.js inline styles require it; adding
+ *     a nonce to `style-src` would disable `'unsafe-inline'` and break styles.
+ *   - `frame-ancestors 'none'` + `X-Frame-Options: DENY` block clickjacking.
+ *   - `object-src 'none'` blocks legacy plugin execution.
+ *   - `connect-src` on `"customer"` is locked strictly to `'self'` (H4);
+ *     `"marketing"` allows `'self'`, the configured Supabase origin, and the
+ *     consent-gated marketing analytics origins.
  */
 
 /** Third-party origins the marketing surface may load/exfiltrate to (post-consent). */
@@ -29,18 +34,68 @@ const MARKETING_ANALYTICS_ORIGINS = [
 
 export type Surface = "marketing" | "customer";
 
+export interface BuildCspOptions {
+  nonce?: string;
+  isDev?: boolean;
+  supabaseOrigin?: string | null;
+}
+
+/**
+ * Generates a fresh 128-bit cryptographic nonce encoded as standard Base64.
+ * Compatible with Edge, Node, and browser Web Crypto runtimes.
+ */
+export function generateCspNonce(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary);
+}
+
+function normalizeHttpOrigin(candidate: string | null | undefined): string | null {
+  if (!candidate) return null;
+  try {
+    const parsed = new URL(candidate.trim());
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Builds a CSP string for a surface.
  *
- * `marketing` allows the consent-gated analytics origins; `customer` is locked
- * to same-origin (customer sites never load ShipSprint trackers).
+ * `marketing` allows the Supabase auth/API origin and consent-gated analytics
+ * origins; `customer` is locked to same-origin (customer sites never load
+ * ShipSprint trackers or call Supabase directly from browser JS).
  */
-export function buildCsp(surface: Surface): string {
+export function buildCsp(surface: Surface, options: BuildCspOptions = {}): string {
+  const { nonce, isDev = false, supabaseOrigin } = options;
+
   const scriptSrc = ["'self'"];
-  const connectSrc = ["'self'", "https:"];
+  if (nonce) {
+    scriptSrc.push(`'nonce-${nonce}'`, "'strict-dynamic'");
+  }
+  if (isDev) {
+    scriptSrc.push("'unsafe-eval'");
+  }
+
+  const connectSrc = ["'self'"];
   const frameSrc = ["'self'"];
 
   if (surface === "marketing") {
+    const resolvedSupabase = normalizeHttpOrigin(
+      supabaseOrigin !== undefined
+        ? supabaseOrigin
+        : process.env.NEXT_PUBLIC_SUPABASE_URL
+    );
+    if (resolvedSupabase) {
+      connectSrc.push(resolvedSupabase);
+    }
+
     scriptSrc.push(
       "https://www.googletagmanager.com",
       "https://minilytics.chaursiajatin7.workers.dev"
@@ -51,12 +106,13 @@ export function buildCsp(surface: Surface): string {
 
   return [
     "default-src 'self'",
-    "img-src 'self' data: https:",
+    "img-src 'self' data: blob: https:",
     "style-src 'self' 'unsafe-inline'",
     `script-src ${scriptSrc.join(" ")}`,
     "font-src 'self' data:",
     `connect-src ${connectSrc.join(" ")}`,
     `frame-src ${frameSrc.join(" ")}`,
+    "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self' https:",

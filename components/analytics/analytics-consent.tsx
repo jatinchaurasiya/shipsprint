@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import Script from "next/script";
 import {
@@ -62,7 +62,7 @@ function writeConsent(choice: ConsentChoice) {
   document.cookie = `${CONSENT_COOKIE}=${choice}; path=/; max-age=${CONSENT_MAX_AGE_SECONDS}; SameSite=Lax`;
 }
 
-export function AnalyticsConsent() {
+export function AnalyticsConsent({ nonce }: { nonce?: string }) {
   const pathname = usePathname();
   // `mounted` is false during SSR/prerender and true after hydration, without a
   // setState-in-effect and without a hydration mismatch (the server and the
@@ -90,6 +90,24 @@ export function AnalyticsConsent() {
       rootDomain,
       cookie,
     });
+
+  // Initialize GTM dataLayer directly in client JS rather than injecting an
+  // inline <Script> body, keeping strict nonce CSP free of inline script text.
+  useEffect(() => {
+    if (!track) return;
+    const win = window as Window & {
+      dataLayer?: unknown[];
+      gtag?: (...args: unknown[]) => void;
+    };
+    win.dataLayer = win.dataLayer || [];
+    if (!win.gtag) {
+      win.gtag = function gtag() {
+        // eslint-disable-next-line prefer-rest-params
+        win.dataLayer!.push(arguments);
+      };
+    }
+    win.gtag("js", new Date());
+  }, [track]);
 
   // The banner is shown only on the marketing surface, only until a choice is
   // recorded. It never appears on the dashboard, auth pages, or customer sites.
@@ -119,16 +137,13 @@ export function AnalyticsConsent() {
             data-website-id={MINILYTICS_WEBSITE_ID}
             src={MINILYTICS_SRC}
             strategy="afterInteractive"
+            nonce={nonce}
           />
           <Script
             src={`https://www.googletagmanager.com/gtm.js?id=${GTM_ID}`}
             strategy="afterInteractive"
+            nonce={nonce}
           />
-          <Script id="gtm-data-layer" strategy="afterInteractive">
-            {`window.dataLayer = window.dataLayer || [];
-function gtag(){dataLayer.push(arguments);}
-gtag('js', new Date());`}
-          </Script>
         </>
       )}
 

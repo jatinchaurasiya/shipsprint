@@ -10,6 +10,7 @@ import {
   parseConsent,
   shouldTrackAnalytics,
 } from "@/lib/consent";
+import { buildCsp } from "@/lib/csp";
 
 /**
  * H4 regression guard — third-party analytics (GTM + Minilytics) must be
@@ -236,19 +237,20 @@ describe("H4 — no PII identify calls remain anywhere", () => {
 });
 
 describe("H4 — customer sites cannot load ShipSprint trackers (CSP)", () => {
-  const caddy = read("infra/Caddyfile");
-
   it("the customer CSP does not allow GTM/Minilytics/Google Analytics", () => {
-    // The customer_csp snippet is what customer subdomains and custom domains
-    // import. It must not contain any ShipSprint analytics origin. (The
-    // marketing_csp snippet legitimately does — that surface is consent-gated.)
-    const snippet = caddy.match(/\(customer_csp\)\s*\{[\s\S]*?\}/);
-    expect(snippet, "customer_csp snippet must exist").not.toBeNull();
-    const csp = snippet![0];
-    expect(csp).toContain("Content-Security-Policy");
+    const csp = buildCsp("customer", { nonce: "test-nonce" });
+    expect(csp).toContain("script-src");
+    expect(csp).toContain("'nonce-test-nonce'");
     expect(csp).not.toMatch(/googletagmanager/);
     expect(csp).not.toMatch(/google-analytics/);
     expect(csp).not.toMatch(/minilytics/);
+    expect(csp).toMatch(/connect-src 'self';/);
+  });
+
+  it("AnalyticsConsent wires the request nonce to external scripts without inline script bodies", () => {
+    const consentSrc = read("components/analytics/analytics-consent.tsx");
+    expect(consentSrc).toContain("nonce={nonce}");
+    expect(consentSrc).not.toContain('id="gtm-data-layer"');
   });
 });
 

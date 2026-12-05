@@ -6,13 +6,30 @@ import { sessionCookieDomain } from "@/lib/redirect";
 /**
  * Refreshes the Supabase session and returns the current user.
  *
- * The previous implementation returned `user: null` when the env vars were
- * missing, which silently disabled the `/dashboard` redirect in middleware and
- * left the route group layout as the only guard. In production a broken env
- * must fail loudly rather than quietly downgrading the auth boundary.
+ * `extraRequestHeaders` (such as `x-nonce` and `Content-Security-Policy`) are
+ * forwarded on the underlying `NextResponse.next({ request: { headers } })` so
+ * Server Components can read them via `headers()` even when Supabase refreshes
+ * auth cookies mid-request.
  */
-export async function updateSession(request: NextRequest) {
-  let supabaseResponse = NextResponse.next({ request });
+export async function updateSession(
+  request: NextRequest,
+  extraRequestHeaders?: Headers
+) {
+  const buildNextResponse = () => {
+    if (!extraRequestHeaders) {
+      return NextResponse.next({ request });
+    }
+    const headers = new Headers(extraRequestHeaders);
+    const cookieHeader = request.cookies.toString();
+    if (cookieHeader) {
+      headers.set("cookie", cookieHeader);
+    }
+    return NextResponse.next({
+      request: { headers },
+    });
+  };
+
+  let supabaseResponse = buildNextResponse();
 
   let url: string;
   let anonKey: string;
@@ -34,8 +51,10 @@ export async function updateSession(request: NextRequest) {
         return request.cookies.getAll();
       },
       setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        supabaseResponse = NextResponse.next({ request });
+        cookiesToSet.forEach(({ name, value }) =>
+          request.cookies.set(name, value)
+        );
+        supabaseResponse = buildNextResponse();
         cookiesToSet.forEach(({ name, value, options }) =>
           supabaseResponse.cookies.set(name, value, options)
         );

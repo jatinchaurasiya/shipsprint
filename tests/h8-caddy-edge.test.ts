@@ -1,67 +1,103 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildCsp } from "@/lib/csp";
+import { buildCsp, generateCspNonce } from "@/lib/csp";
 
 /**
- * H8 regression guard — edge hardening.
+ * H8 regression guard — edge hardening & per-request nonce CSP.
  *
- * The audit found: (a) the on-demand TLS allow-list auto-approved the CNAME
- * target, R2 domain, and every APP_HOSTS entry without an ownership check;
- * (b) the :443 block had no body limit / timeouts; (c) CSP existed only on the
- * :443 block and included 'unsafe-eval'; (d) no container hardening.
- *
- * The caddy/ask behaviour is covered in caddy-dns-production.test.ts; this file
- * covers the CSP builder and the compose hardening, which are otherwise only
- * exercised by a running Caddy/Docker.
+ * The production audit found that static `script-src 'self'` in Caddyfile
+ * blocked Next.js 16 App Router inline RSC hydration scripts (`self.__next_f`)
+ * across /signup and all SSR/static pages. CSP is now generated per request
+ * in proxy.ts via buildCsp() with a cryptographic nonce and forwarded via
+ * `x-nonce` + `Content-Security-Policy`, while Caddy omits any static CSP
+ * header so browsers do not enforce a conflicting nonce-less intersection.
  */
 
 const ROOT = process.cwd();
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 
-describe("H8 — buildCsp()", () => {
-  const marketing = buildCsp("marketing");
-  const customer = buildCsp("customer");
+describe("H8 — generateCspNonce() & buildCsp()", () => {
+  const nonce = generateCspNonce();
+  const marketing = buildCsp("marketing", {
+    nonce,
+    supabaseOrigin: "https://example.supabase.co",
+  });
+  const customer = buildCsp("customer", { nonce });
 
-  it("never includes 'unsafe-eval'", () => {
+  it("generates unique 128-bit base64 nonces", () => {
+    const a = generateCspNonce();
+    const b = generateCspNonce();
+    expect(a).not.toBe(b);
+    expect(a).toMatch(/^[A-Za-z0-9+/=]{22,24}$/);
+  });
+
+  it("never includes 'unsafe-eval' in production", () => {
     expect(marketing).not.toMatch(/unsafe-eval/);
     expect(customer).not.toMatch(/unsafe-eval/);
   });
 
-  it("locks scripts to 'self' (plus analytics on marketing only)", () => {
-    // No inline script on either surface.
-    expect(marketing).toMatch(/script-src 'self'/);
-    expect(customer).toMatch(/script-src 'self'/);
+  it("only enables 'unsafe-eval' when isDev is true", () => {
+    const devPolicy = buildCsp("marketing", { nonce, isDev: true });
+    expect(devPolicy).toMatch(/script-src[^;]*'unsafe-eval'/);
+  });
+
+  it("enforces nonce + strict-dynamic on scripts without 'unsafe-inline'", () => {
+    expect(marketing).toContain(`'nonce-${nonce}'`);
+    expect(marketing).toContain("'strict-dynamic'");
+    expect(marketing).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+
+    expect(customer).toContain(`'nonce-${nonce}'`);
+    expect(customer).toContain("'strict-dynamic'");
+    expect(customer).not.toMatch(/script-src[^;]*'unsafe-inline'/);
     expect(customer).not.toMatch(/script-src[^;]*googletagmanager/);
-    // Marketing may load GTM + Minilytics scripts (consent-gated, H4).
+
     expect(marketing).toMatch(/script-src[^;]*googletagmanager/);
     expect(marketing).toMatch(/script-src[^;]*minilytics/);
   });
 
-  it("blocks framing on every surface", () => {
+  it("locks customer connect-src strictly to 'self' and allows Supabase on marketing", () => {
+    expect(customer).toMatch(/connect-src 'self';/);
+    expect(marketing).toMatch(/connect-src 'self' https:\/\/example\.supabase\.co/);
+  });
+
+  it("blocks framing and legacy plugin objects on every surface", () => {
     expect(marketing).toMatch(/frame-ancestors 'none'/);
     expect(customer).toMatch(/frame-ancestors 'none'/);
+    expect(marketing).toMatch(/object-src 'none'/);
+    expect(customer).toMatch(/object-src 'none'/);
   });
 
   it("does not allow ShipSprint analytics on customer surfaces", () => {
     expect(customer).not.toMatch(/googletagmanager|google-analytics|minilytics/);
   });
 
-  it("keeps 'unsafe-inline' for styles only (Next injects inline styles)", () => {
+  it("keeps 'unsafe-inline' for styles only (Next & React inline style attributes)", () => {
     expect(marketing).toMatch(/style-src 'self' 'unsafe-inline'/);
     expect(customer).toMatch(/style-src 'self' 'unsafe-inline'/);
   });
 });
 
-describe("H8 — Caddyfile mirrors the CSP builder", () => {
+describe("H8 — proxy.ts and Caddyfile CSP boundary", () => {
   const caddy = read("infra/Caddyfile");
+  const proxySrc = read("proxy.ts");
+  const layoutSrc = read("app/layout.tsx");
 
-  it("contains the exact marketing CSP string", () => {
-    expect(caddy).toContain(buildCsp("marketing"));
+  it("Caddyfile does not emit a conflicting static Content-Security-Policy header", () => {
+    expect(caddy).not.toMatch(/^\s*header\s+Content-Security-Policy\b/m);
   });
 
-  it("contains the exact customer CSP string", () => {
-    expect(caddy).toContain(buildCsp("customer"));
+  it("proxy.ts injects per-request x-nonce and Content-Security-Policy via buildCsp", () => {
+    expect(proxySrc).toContain("generateCspNonce");
+    expect(proxySrc).toContain("buildCsp");
+    expect(proxySrc).toContain('"x-nonce"');
+    expect(proxySrc).toContain('"Content-Security-Policy"');
+  });
+
+  it("RootLayout reads x-nonce dynamically and passes it to AnalyticsConsent", () => {
+    expect(layoutSrc).toContain("headers()");
+    expect(layoutSrc).toContain('"x-nonce"');
+    expect(layoutSrc).toContain("<AnalyticsConsent nonce={nonce}");
   });
 });
 
@@ -69,7 +105,6 @@ describe("H8 — container hardening in docker-compose.yml", () => {
   const compose = read("docker-compose.yml");
 
   it("drops all capabilities and forbids privilege escalation on every service", () => {
-    // Three services, each with cap_drop ALL + no-new-privileges.
     const capDrops = compose.match(/cap_drop:\s*\n\s*-\s*ALL/g) ?? [];
     const noNewPriv = compose.match(/no-new-privileges:true/g) ?? [];
     expect(capDrops.length).toBeGreaterThanOrEqual(3);
@@ -77,8 +112,6 @@ describe("H8 — container hardening in docker-compose.yml", () => {
   });
 
   it("runs services with resource and log limits and a read-only FS where safe", () => {
-    // read_only is applied to redis (which writes nothing); app/caddy keep a
-    // writable root FS for runtime cache paths but still drop all caps.
     expect(compose).toMatch(/read_only:\s*true/);
     expect(compose).toMatch(/mem_limit:/);
     expect(compose).toMatch(/cpus:/);
@@ -91,10 +124,6 @@ describe("H8 — container hardening in docker-compose.yml", () => {
   });
 
   it("runs Redis as its unprivileged user (CAP_SETUID is dropped)", () => {
-    // The official entrypoint starts as root and execs `setpriv` to drop to
-    // redis. With cap_drop: ALL that fails with exit 127, so Redis must start
-    // as the redis user directly. This regression took the edge down once:
-    // unhealthy Redis aborted `compose up` before Caddy was started.
     const redis = compose.slice(
       compose.indexOf("  redis:"),
       compose.indexOf("\nvolumes:"),

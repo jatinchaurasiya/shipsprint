@@ -53,16 +53,13 @@
 	}
 }
 
-# --- CSP policies (H8c) ------------------------------------------------------
-# Defined once in lib/csp.ts and mirrored here. The marketing surface may load
-# the consent-gated analytics; customer surfaces are locked to same-origin.
-(marketing_csp) {
-	header Content-Security-Policy "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' https://www.googletagmanager.com https://minilytics.chaursiajatin7.workers.dev; font-src 'self' data:; connect-src 'self' https: https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://minilytics.chaursiajatin7.workers.dev; frame-src 'self' https://www.googletagmanager.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:"
-}
-
-(customer_csp) {
-	header Content-Security-Policy "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self' https:; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:"
-}
+# --- CSP policies (H8c + per-request nonces) ---------------------------------
+# Content-Security-Policy is generated per-request in proxy.ts (via lib/csp.ts)
+# with a unique cryptographic nonce (`x-nonce` + `Content-Security-Policy`) so
+# Next.js 16 App Router hydration scripts execute without `'unsafe-inline'` in
+# `script-src`. Caddy intentionally does NOT emit a static CSP header here,
+# because a static header without `'nonce-...'` causes browsers to enforce the
+# intersection of both policies and block Next.js hydration.
 
 # --- HTTP Catch-All (Port 80) -> HTTPS Redirection ---
 # Caddy's internal ACME solver automatically intercepts /.well-known/acme-challenge/*
@@ -75,7 +72,6 @@ http:// {
 {$ROOT_DOMAIN:shipsprint.site}, www.{$ROOT_DOMAIN:shipsprint.site} {
 	import common
 	import no_cache
-	import marketing_csp
 
 	@www host www.{$ROOT_DOMAIN:shipsprint.site}
 	redir @www https://{$ROOT_DOMAIN:shipsprint.site}{uri} permanent
@@ -94,7 +90,6 @@ http:// {
 # --- Customer Subdomains (*.ROOT_DOMAIN) with Wildcard DNS-01 TLS ---
 *.{$ROOT_DOMAIN:shipsprint.site} {
 	import common
-	import customer_csp
 
 	tls {
 		dns cloudflare {$CF_API_TOKEN}
@@ -114,7 +109,6 @@ http:// {
 # --- On-Demand TLS for Customer Custom Domains ---
 :443 {
 	import common
-	import customer_csp
 
 	tls {
 		on_demand

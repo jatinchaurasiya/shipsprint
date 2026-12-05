@@ -29,6 +29,7 @@ const ENV_KEYS = [
   "NEXT_PUBLIC_ROOT_DOMAIN",
   "APP_HOSTS",
   "NEXT_PUBLIC_APP_URL",
+  "NEXT_PUBLIC_SUPABASE_URL",
 ] as const;
 
 function setEnv(env: Record<string, string | undefined>) {
@@ -342,6 +343,55 @@ describe("proxy()", () => {
       await proxy(publicRequest("https://shipsprint.site/", "shipsprint.site"));
       await proxy(publicRequest("https://shipsprint.site/site/myapp", "shipsprint.site"));
       expect(updateSessionMock).not.toHaveBeenCalled();
+    });
+
+    it("attaches a unique per-request nonce CSP header to marketing, signup, dashboard, and customer surfaces", async () => {
+      updateSessionMock.mockResolvedValue({
+        supabaseResponse: NextResponse.next(),
+        user: null,
+      });
+      const { proxy } = await loadProxy({
+        ...env,
+        NEXT_PUBLIC_SUPABASE_URL: "https://proj.supabase.co",
+      });
+
+      const homeRes1 = await proxy(publicRequest("https://shipsprint.site/", "shipsprint.site"));
+      const homeRes2 = await proxy(publicRequest("https://shipsprint.site/", "shipsprint.site"));
+      const csp1 = homeRes1.headers.get("content-security-policy") ?? "";
+      const csp2 = homeRes2.headers.get("content-security-policy") ?? "";
+
+      expect(csp1).toContain("'nonce-");
+      expect(csp1).toContain("'strict-dynamic'");
+      expect(csp1).toContain("https://proj.supabase.co");
+      expect(csp1).not.toBe(csp2);
+
+      const signupRes = await proxy(brokenRequest("/signup", "shipsprint.site"));
+      const signupCsp = signupRes.headers.get("content-security-policy") ?? "";
+      expect(signupCsp).toContain("'nonce-");
+      expect(signupCsp).toContain("https://proj.supabase.co");
+      expect(updateSessionMock).toHaveBeenCalledTimes(1);
+      const forwardedHeaders = updateSessionMock.mock.calls[0]?.[1] as Headers | undefined;
+      expect(forwardedHeaders?.get("x-nonce")).toBeTruthy();
+      expect(forwardedHeaders?.get("content-security-policy")).toBe(signupCsp);
+
+      const customerRes = await proxy(
+        publicRequest("https://myapp.shipsprint.site/", "myapp.shipsprint.site")
+      );
+      const customerCsp = customerRes.headers.get("content-security-policy") ?? "";
+      expect(customerCsp).toContain("'nonce-");
+      expect(customerCsp).toContain("connect-src 'self';");
+      expect(customerCsp).not.toContain("googletagmanager");
+      expect(customerCsp).not.toContain("proj.supabase.co");
+
+      const previewRes = await proxy(
+        publicRequest("https://shipsprint.site/site/myapp", "shipsprint.site")
+      );
+      const previewCsp = previewRes.headers.get("content-security-policy") ?? "";
+      expect(previewCsp).toContain("connect-src 'self';");
+      expect(previewCsp).not.toContain("googletagmanager");
+
+      const apiRes = await proxy(publicRequest("https://shipsprint.site/api/health", "shipsprint.site"));
+      expect(apiRes.headers.get("content-security-policy")).toBeNull();
     });
   });
 
