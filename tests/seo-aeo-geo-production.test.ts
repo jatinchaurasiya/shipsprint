@@ -67,7 +67,7 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     expect(pageSrc).not.toContain('"ZH"');
   });
 
-  it("/robots.txt serves one sitemap and Content-Signal allowing search and training", async () => {
+  it("/robots.txt serves one sitemap, explicit AI crawler groups, and Content-Signal allowing search and training", async () => {
     const { GET: getRobots } = await import("@/app/robots.txt/route");
     const req = new Request("https://shipsprint.site/robots.txt", {
       headers: { host: "shipsprint.site" },
@@ -78,6 +78,16 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     expect(body).toContain("Sitemap: https://shipsprint.site/sitemap.xml");
     expect(body).not.toContain("site.xml");
     expect(body).toContain("Content-Signal: search=yes, ai-input=yes, ai-train=yes");
+    for (const bot of [
+      "OAI-SearchBot",
+      "GPTBot",
+      "PerplexityBot",
+      "ClaudeBot",
+      "Claude-SearchBot",
+      "Google-Extended",
+    ]) {
+      expect(body).toContain(`User-Agent: ${bot}`);
+    }
   });
 
   it("/site.xml redirects 301 to /sitemap.xml on the platform host", async () => {
@@ -90,7 +100,7 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     expect(res.headers.get("location")).toBe("https://shipsprint.site/sitemap.xml");
   });
 
-  it("/llms.txt returns 200 text/plain with entity summary on root domain", async () => {
+  it("/llms.txt returns 200 text/plain with entity summary and expected hub links on root domain", async () => {
     const { GET: getLlms } = await import("@/app/llms.txt/route");
     const req = new Request("https://shipsprint.site/llms.txt", {
       headers: { host: "shipsprint.site" },
@@ -98,10 +108,15 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     const res = await getLlms(req as any);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/plain");
+    expect(res.headers.get("cache-control")).toContain("s-maxage=3600");
     const body = await res.text();
     expect(body).toContain("# ShipSprint");
     expect(body).toContain("Jatin Chaurasiya");
     expect(body).toContain("https://shipsprint.site/");
+    expect(body).toContain("https://shipsprint.site/pricing");
+    expect(body).toContain("https://shipsprint.site/templates");
+    expect(body).toContain("https://shipsprint.site/about");
+    expect(body).toContain("https://shipsprint.site/tools/privacy-policy-generator");
   });
 
   it("static platform sitemap entries emit deterministic lastModified and only shipsprint.site URLs across calls", async () => {

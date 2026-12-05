@@ -93,20 +93,26 @@ export async function GET(request: NextRequest) {
   }
 
   // Root platform robots.txt (shipsprint.site)
-  // User opted to allow both AI search indexing and AI model training.
-  return textRobots([
-    "User-Agent: *",
+  // User opted to allow both AI search indexing and AI model training, with
+  // explicit named AI crawler groups alongside the wildcard default.
+  const platformAgents = [
+    "*",
+    "Googlebot",
+    "OAI-SearchBot",
+    "GPTBot",
+    "PerplexityBot",
+    "ClaudeBot",
+    "Claude-SearchBot",
+    "Google-Extended",
+  ];
+  const groupLines = platformAgents.flatMap((agent) => [
+    `User-Agent: ${agent}`,
     "Allow: /",
     "Disallow: /dashboard/",
     "Disallow: /api/",
     "Content-Signal: search=yes, ai-input=yes, ai-train=yes",
     "",
-    "User-Agent: Googlebot",
-    "Allow: /",
-    "Disallow: /dashboard/",
-    "Disallow: /api/",
-    "Content-Signal: search=yes, ai-input=yes, ai-train=yes",
-    "",
-    `Sitemap: ${defaultBaseUrl}/sitemap.xml`,
   ]);
+
+  return textRobots([...groupLines, `Sitemap: ${defaultBaseUrl}/sitemap.xml`]);
 }
