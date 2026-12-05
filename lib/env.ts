@@ -44,6 +44,7 @@ const serverSchema = z.object({
   R2_ACCESS_KEY_ID: requiredString("R2_ACCESS_KEY_ID"),
   R2_SECRET_ACCESS_KEY: requiredString("R2_SECRET_ACCESS_KEY"),
   R2_BUCKET_NAME: requiredString("R2_BUCKET_NAME"),
+  CRON_SECRET: requiredString("CRON_SECRET"),
 });
 
 const serverOptionalSchema = z.object({
@@ -52,7 +53,6 @@ const serverOptionalSchema = z.object({
   ACME_CONTACT_EMAIL: z.string().email().optional(),
   CNAME_TARGET_HOST: z.string().optional(),
   CADDY_ASK_SECRET: z.string().optional(),
-  CRON_SECRET: requiredString("CRON_SECRET"),
   DOMAIN_VERIFY_PREFIX: z.string().default("_shipverify"),
   R2_PUBLIC_DOMAIN: z.string().optional(),
   ROOT_DOMAIN: z.string().default("localhost:3000"),

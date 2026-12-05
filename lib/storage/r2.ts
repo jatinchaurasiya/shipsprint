@@ -212,26 +212,34 @@ export function collectSiteAssetUrls(
   return Array.from(urls);
 }
 
+const MIME_TO_EXTENSION: Record<string, string> = {
+  "image/png": ".png",
+  "image/jpeg": ".jpg",
+  "image/jpg": ".jpg",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+};
+
 /**
  * Uploads a buffer under a tenant-scoped key (`uploads/<userId>/<uuid><ext>`)
- * and returns its public URL.
- *
- * Scoping by user id enforces tenant boundaries during asset cleanup so one
- * account can never reference and purge another tenant's objects.
+ * using a canonical extension derived from verified `contentType` (never from
+ * the untrusted client `fileName`) and returns its public URL.
  */
 export async function uploadToR2(
   fileBuffer: Buffer,
-  fileName: string,
+  _fileName: string,
   contentType: string,
   userId: string
 ): Promise<string> {
   const safeUserId = sanitizeTenantSegment(userId);
+  const normalizedMime = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+  const extension = MIME_TO_EXTENSION[normalizedMime];
+  if (!extension) {
+    throw new Error(`Unsupported content type for upload: ${contentType}`);
+  }
+
   const r2 = getR2Client();
   const { R2_BUCKET_NAME } = serverEnv();
-
-  const extension = fileName.includes(".")
-    ? `.${fileName.split(".").pop()!.toLowerCase().replace(/[^a-z0-9]/g, "")}`
-    : "";
   const key = `uploads/${safeUserId}/${randomUUID()}${extension}`;
 
   await r2.send(

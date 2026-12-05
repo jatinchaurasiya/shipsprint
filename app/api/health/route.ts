@@ -4,6 +4,7 @@ import { optionalEnv, isProduction } from "@/lib/env";
 import { readPublicConfigStamp } from "@/lib/build-config";
 import { isErrorReportingConfigured } from "@/lib/error-reporting";
 import { logger } from "@/lib/logger";
+import { assertCronAuthorized } from "@/lib/request";
 
 export const runtime = "nodejs";
 
@@ -71,11 +72,14 @@ export async function GET(request: NextRequest) {
     database = "error";
   }
 
+  const failing = Object.entries(checks)
+    .filter(([, status]) => status !== "ok")
+    .map(([name]) => name);
   const missing = Object.entries(checks)
     .filter(([, status]) => status === "missing")
     .map(([name]) => name);
 
-  const healthy = database === "ok" && missing.length === 0;
+  const healthy = database === "ok" && failing.length === 0;
   const status = healthy ? "healthy" : "degraded";
   const httpStatus = healthy ? 200 : 503;
 
@@ -84,19 +88,15 @@ export async function GET(request: NextRequest) {
   if (!healthy) {
     logger.error("health check degraded", {
       database,
+      failing,
       missing,
       clientBundle: checks.CLIENT_BUNDLE_CONFIG,
     });
   }
 
-  // Internal caller: CRON_SECRET bearer token (or `?internal=1` with the same
-  // token) gets the full diagnostic body.
-  const auth = request.headers.get("authorization") || "";
-  const cronSecret = process.env.CRON_SECRET || "";
-  const isInternal =
-    Boolean(cronSecret) &&
-    (auth === `Bearer ${cronSecret}` ||
-      request.nextUrl.searchParams.get("token") === cronSecret);
+  // Internal caller: CRON_SECRET Bearer token only (no URL query params,
+  // avoiding secret leaks into proxy/container access logs).
+  const isInternal = assertCronAuthorized(request);
 
   if (!isInternal) {
     return NextResponse.json(
@@ -109,6 +109,7 @@ export async function GET(request: NextRequest) {
     {
       status,
       checks,
+      failing,
       missing,
       database,
       durationMs: Date.now() - started,

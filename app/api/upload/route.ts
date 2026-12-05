@@ -5,6 +5,11 @@ import { isDevelopment } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { rateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import { clientKey } from "@/lib/request";
+import {
+  ALLOWED_UPLOAD_MIME_TYPES,
+  normalizeDeclaredMime,
+  sniffMime,
+} from "@/lib/upload-mime";
 
 /**
  * Image upload for logos and screenshots.
@@ -21,38 +26,59 @@ import { clientKey } from "@/lib/request";
  */
 
 const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_MULTIPART_BYTES = MAX_BYTES + 64 * 1024;
+const ALLOWED_MIME_TYPES = ALLOWED_UPLOAD_MIME_TYPES;
 
-/**
- * Raster formats only. SVG is deliberately excluded — see above.
- *
- * The browser-supplied MIME type is advisory, so these bytes are also checked
- * against their magic numbers below.
- */
-const ALLOWED_MIME_TYPES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/jpg",
-  "image/webp",
-  "image/gif",
-]);
-
-const MAGIC_BYTES: Record<string, number[][]> = {
-  "image/png": [[0x89, 0x50, 0x4e, 0x47]],
-  "image/jpeg": [[0xff, 0xd8, 0xff]],
-  "image/gif": [
-    [0x47, 0x49, 0x46, 0x38],
-    [0x47, 0x49, 0x46, 0x37],
-  ],
-  "image/webp": [[0x52, 0x49, 0x46, 0x46]], // "RIFF"
-};
-
-function sniffMime(buffer: Buffer): string | null {
-  for (const [mime, signatures] of Object.entries(MAGIC_BYTES)) {
-    for (const signature of signatures) {
-      if (signature.every((byte, index) => buffer[index] === byte)) return mime;
+async function parseBoundedFormData(
+  request: NextRequest,
+  maxBytes: number
+): Promise<FormData | "too_large" | "invalid"> {
+  const rawLength = request.headers.get("content-length");
+  if (rawLength !== null) {
+    const contentLength = Number(rawLength);
+    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      return "too_large";
     }
   }
-  return null;
+
+  if (!request.body) {
+    try {
+      return await request.formData();
+    } catch {
+      return "invalid";
+    }
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      return "too_large";
+    }
+    chunks.push(value);
+  }
+
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  try {
+    const headers = new Headers(request.headers);
+    headers.delete("content-length");
+    return await new Response(combined, { headers }).formData();
+  } catch {
+    return "invalid";
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -96,15 +122,20 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let formData: FormData;
-  try {
-    formData = await request.formData();
-  } catch {
+  const formResult = await parseBoundedFormData(request, MAX_MULTIPART_BYTES);
+  if (formResult === "too_large") {
+    return NextResponse.json(
+      { error: "File exceeds the 8MB limit." },
+      { status: 413 }
+    );
+  }
+  if (formResult === "invalid") {
     return NextResponse.json(
       { error: "Expected multipart/form-data." },
       { status: 400 }
     );
   }
+  const formData = formResult;
 
   const file = formData.get("file");
   if (!(file instanceof File)) {
@@ -139,6 +170,13 @@ export async function POST(request: NextRequest) {
   if (!sniffed) {
     return NextResponse.json(
       { error: "File content is not a recognised image." },
+      { status: 415 }
+    );
+  }
+
+  if (normalizeDeclaredMime(file.type) !== sniffed) {
+    return NextResponse.json(
+      { error: "File content does not match its declared image type." },
       { status: 415 }
     );
   }

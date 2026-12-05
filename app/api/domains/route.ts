@@ -106,6 +106,43 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ connected: false, status: null, ssl_status: null });
   }
 
+  const forceRefresh = request.nextUrl.searchParams.get("refresh") === "1";
+  const { data: existingVerification } = await admin
+    .from("domain_verifications")
+    .select("status, ssl_status, checked_at")
+    .eq("site_id", siteId)
+    .maybeSingle();
+
+  const checkedAtMs = existingVerification?.checked_at
+    ? Date.parse(existingVerification.checked_at)
+    : NaN;
+  const isFresh =
+    Number.isFinite(checkedAtMs) && Date.now() - checkedAtMs < 10_000;
+
+  if (
+    !forceRefresh &&
+    existingVerification &&
+    (existingVerification.status === "active" || isFresh)
+  ) {
+    const serverIp = process.env.SERVER_IPV4?.trim() || null;
+    return NextResponse.json({
+      connected: true,
+      domain: site.custom_domain,
+      status: existingVerification.status,
+      ssl_status: existingVerification.ssl_status,
+      checked_at: existingVerification.checked_at,
+      dns_resolves: existingVerification.status !== "pending_dns",
+      cached: true,
+      instructions: dnsInstructions(
+        site.custom_domain,
+        cnameTarget(),
+        verifyPrefix(),
+        ownershipToken(siteId),
+        serverIp
+      ),
+    });
+  }
+
   const state = await checkDomain(admin, siteId, site.custom_domain);
 
   return NextResponse.json({
@@ -298,15 +335,39 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  // Reject the apex and www forms of our own domain, which would hijack the app.
+  // Reject our own apex/subdomains and all platform/infrastructure hosts
+  // (APP_HOSTS, PLATFORM_HOSTS, CNAME_TARGET_HOST, R2_PUBLIC_DOMAIN).
+  const opt = optionalEnv();
   const rootDomain = (
-    optionalEnv().ROOT_DOMAIN ||
+    process.env.ROOT_DOMAIN ||
+    opt.ROOT_DOMAIN ||
     process.env.NEXT_PUBLIC_ROOT_DOMAIN ||
     ""
   )
     .toLowerCase()
     .split(":")[0];
-  if (rootDomain && (cleanDomain === rootDomain || cleanDomain.endsWith(`.${rootDomain}`))) {
+
+  const blockedHosts = new Set<string>();
+  const addBlockedHost = (raw: string | undefined) => {
+    if (!raw) return;
+    const host = raw.trim().toLowerCase().replace(/^https?:\/\//, "").split("/")[0]?.split(":")[0];
+    if (host) blockedHosts.add(host);
+  };
+  addBlockedHost(rootDomain);
+  addBlockedHost(process.env.CNAME_TARGET_HOST ?? opt.CNAME_TARGET_HOST);
+  addBlockedHost(process.env.R2_PUBLIC_DOMAIN ?? opt.R2_PUBLIC_DOMAIN);
+  for (const list of [
+    process.env.APP_HOSTS ?? opt.APP_HOSTS,
+    process.env.PLATFORM_HOSTS,
+  ]) {
+    if (!list) continue;
+    for (const entry of list.split(",")) addBlockedHost(entry);
+  }
+
+  if (
+    blockedHosts.has(cleanDomain) ||
+    (rootDomain && (cleanDomain === rootDomain || cleanDomain.endsWith(`.${rootDomain}`)))
+  ) {
     return NextResponse.json(
       { error: "You cannot use a ShipSprint domain as a custom domain." },
       { status: 400 }

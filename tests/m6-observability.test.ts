@@ -47,9 +47,9 @@ describe("M6b — public health is minimal, internal health is detailed", () => 
     expect(health).toMatch(/if \(!isInternal\) \{\s*return NextResponse\.json\(\s*\{ status, database, durationMs/);
   });
 
-  it("gates the detailed body on the CRON_SECRET bearer token", () => {
-    expect(health).toMatch(/auth === `Bearer \$\{cronSecret\}`/);
-    expect(health).toMatch(/request\.nextUrl\.searchParams\.get\("token"\) === cronSecret/);
+  it("gates the detailed body on constant-time Bearer CRON_SECRET without query-string token leakage", () => {
+    expect(health).toMatch(/assertCronAuthorized\(request\)/);
+    expect(health).not.toMatch(/searchParams\.get\("token"\)/);
   });
 
   it("never returns the checks object unconditionally", () => {

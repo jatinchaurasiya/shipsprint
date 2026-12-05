@@ -61,10 +61,29 @@ export async function GET(
       return new NextResponse(null, { status: 304 });
     }
 
+    const ALLOWED_SERVE_MIME_TYPES = new Set([
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "image/gif",
+    ]);
+    const rawContentType =
+      (s3Response.ContentType || "").split(";")[0]?.trim().toLowerCase() ?? "";
+
+    if (!ALLOWED_SERVE_MIME_TYPES.has(rawContentType)) {
+      logger.warn("refused to serve non-raster upload object", {
+        key,
+        contentType: rawContentType || "unknown",
+      });
+      return new NextResponse("Unsupported media type", { status: 415 });
+    }
+
     const headers = new Headers();
+    headers.set("Content-Type", rawContentType);
+    headers.set("X-Content-Type-Options", "nosniff");
     headers.set(
-      "Content-Type",
-      s3Response.ContentType || "application/octet-stream"
+      "Content-Security-Policy",
+      "sandbox; default-src 'none'; img-src 'self'"
     );
     if (s3Response.ContentLength) {
       headers.set("Content-Length", s3Response.ContentLength.toString());

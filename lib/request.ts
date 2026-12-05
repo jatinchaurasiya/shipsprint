@@ -1,8 +1,7 @@
 import "server-only";
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
-import { optionalEnv } from "@/lib/env";
 
 /**
  * Client identification for rate limiting.
@@ -94,10 +93,17 @@ export function requestId(request: NextRequest): string {
   return request.headers.get("x-request-id") ?? randomUUID();
 }
 
-/** Guard for cron endpoints so they cannot be invoked by anyone. */
+function constantTimeEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
+/** Guard for cron and internal diagnostic endpoints (Bearer header + constant-time). */
 export function assertCronAuthorized(request: NextRequest): boolean {
-  const secret = optionalEnv().CRON_SECRET;
+  const secret = process.env.CRON_SECRET?.trim();
   if (!secret) return false;
-  const header = request.headers.get("authorization");
-  return header === `Bearer ${secret}`;
+  const header = request.headers.get("authorization") ?? "";
+  return constantTimeEqual(header, `Bearer ${secret}`);
 }

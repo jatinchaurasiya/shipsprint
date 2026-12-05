@@ -129,11 +129,13 @@ export function EditorPanel({
     };
   }, [siteId]);
 
-  const refreshDomainState = useCallback(async () => {
+  const refreshDomainState = useCallback(async (forceRefresh = false) => {
     if (!siteId || !connectedDomain) return;
+    if (!forceRefresh && typeof document !== "undefined" && document.hidden) return;
     try {
+      const qs = forceRefresh ? "&refresh=1" : "";
       const res = await fetch(
-        `/api/domains?site_id=${encodeURIComponent(siteId)}`,
+        `/api/domains?site_id=${encodeURIComponent(siteId)}${qs}`,
         { cache: "no-store" }
       );
       if (!res.ok) return;
@@ -153,7 +155,7 @@ export function EditorPanel({
     if (!connectedDomain || domainState?.status === "active") return;
 
     const initial = setTimeout(() => void refreshDomainState(), 400);
-    const timer = setInterval(refreshDomainState, 15000);
+    const timer = setInterval(() => void refreshDomainState(), 30000);
 
     return () => {
       clearTimeout(initial);
@@ -2540,7 +2542,7 @@ export function EditorPanel({
                         {domainCopy.tone !== "emerald" && (
                           <button
                             type="button"
-                            onClick={() => void refreshDomainState()}
+                            onClick={() => void refreshDomainState(true)}
                             className="text-zinc-600 hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center gap-1 text-[11px] font-medium"
                           >
                             <RefreshCw className="w-3 h-3" />

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { logger } from "@/lib/logger";
+import { sanitizeCsvCell } from "@/lib/csv";
 
 interface RouteProps {
   params: Promise<{ id: string }>;
@@ -76,8 +77,7 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
 
     const header = "Email,Subscribed At (UTC)";
     const rows = (subscribers || []).map((s) => {
-      const escapedEmail = `"${s.email.replace(/"/g, '""')}"`;
-      return `${escapedEmail},"${s.created_at}"`;
+      return `${sanitizeCsvCell(s.email)},${sanitizeCsvCell(s.created_at)}`;
     });
 
     const csvContent = [header, ...rows].join("\r\n");
