@@ -832,6 +832,26 @@ pass; unknown subdomain returns 404 live.
 
 ---
 
+## M6 — Observability and error reporting
+
+**Severity:** MEDIUM · **Audit ref:** `audit/M6-observability.md`
+
+- Error reporting is wired: `lib/error-reporting.ts` (client-safe) and
+  `lib/error-reporting-server.ts` (structured logger). Dashboard and global
+  error boundaries report through them; Sentry is optional (SENTRY_DSN + lazy
+  `@sentry/nextjs`), with the structured JSON log as the always-on sink.
+- `/api/health` returns `{status, database, durationMs}` to the public; the
+  detailed `checks` object is gated on the CRON_SECRET bearer token. A
+  degraded result is logged at error level.
+- `global-error.tsx` imports `globals.css` so the font stack resolves.
+- `docs/DEPLOY.md` section 9 documents the on-call runbook: Sentry, the
+  internal health command, an external uptime monitor, and the minimum
+  log-based alerts.
+
+Verified: 10 new M6 tests; 603 total tests, typecheck, lint, build pass.
+
+---
+
 ## Starting state
 
 `node_modules` had never been installed. There was no `.env` file, no
