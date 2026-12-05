@@ -1,4 +1,4 @@
-import type { PlanId, ProductId } from "@/types/database";
+import type { PlanId, ProductId, SubscriptionStatus } from "@/types/database";
 
 /**
  * Pure billing-webhook decision logic (H7).
@@ -148,6 +148,159 @@ export function resolvePeriodEnd(
   nextBillingDate: string | null | undefined
 ): string | null {
   return nextBillingDate ?? null;
+}
+
+/**
+ * Resolves a valid ISO timestamp from either the Dodo payload `timestamp` or
+ * the Standard Webhooks `webhook-timestamp` (Unix seconds) header.
+ */
+export function parseWebhookEventTimestamp(
+  payloadTimestamp?: string | null,
+  headerTimestamp?: string | null
+): string | null {
+  if (payloadTimestamp) {
+    const ms = Date.parse(payloadTimestamp);
+    if (Number.isFinite(ms)) return new Date(ms).toISOString();
+  }
+  if (headerTimestamp) {
+    const seconds = Number(headerTimestamp);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return new Date(seconds * 1000).toISOString();
+    }
+  }
+  return null;
+}
+
+/**
+ * Returns true if the incoming webhook timestamp is strictly older than the
+ * latest event timestamp already applied to the subscription row.
+ */
+export function isStaleEvent(
+  incomingTimestamp: string | null | undefined,
+  lastEventAt: string | null | undefined
+): boolean {
+  if (!incomingTimestamp || !lastEventAt) return false;
+  const incomingMs = Date.parse(incomingTimestamp);
+  const lastMs = Date.parse(lastEventAt);
+  if (!Number.isFinite(incomingMs) || !Number.isFinite(lastMs)) return false;
+  return incomingMs < lastMs;
+}
+
+export interface RemoteSubscriptionSnapshot {
+  status?: string | null;
+  product_id?: string | null;
+  next_billing_date?: string | null;
+  cancel_at_next_billing_date?: boolean | null;
+}
+
+export interface LocalSubscriptionSnapshot {
+  plan_id: PlanId;
+  status: SubscriptionStatus;
+  cancel_at_period_end?: boolean | null;
+  current_period_end?: string | null;
+}
+
+export type RemoteReconcileAction =
+  | { kind: "noop" }
+  | { kind: "unresolved"; reason: string }
+  | { kind: "downgrade"; targetStatus: "expired" | "failed"; reason: string }
+  | {
+      kind: "sync";
+      planId: PlanId;
+      status: SubscriptionStatus;
+      cancelAtPeriodEnd: boolean;
+      periodEnd: string | null;
+      syncProfilePlan: boolean;
+      reason: string;
+    };
+
+/**
+ * Computes the corrective action during entitlement reconciliation, checking
+ * both authoritative `remote.status` (catching dropped expiry/failure events)
+ * and `remote.product_id`.
+ */
+export function classifyRemoteSubscription(
+  remote: RemoteSubscriptionSnapshot,
+  currentSub: LocalSubscriptionSnapshot,
+  products: CatalogueProduct[],
+  nowMs: number = Date.now()
+): RemoteReconcileAction {
+  const remoteStatus = remote.status ?? currentSub.status;
+
+  if (remoteStatus === "expired" || remoteStatus === "failed") {
+    return {
+      kind: "downgrade",
+      targetStatus: remoteStatus,
+      reason: `remote subscription status is ${remoteStatus}`,
+    };
+  }
+
+  if (remoteStatus === "cancelled") {
+    const periodEndMs = remote.next_billing_date
+      ? Date.parse(remote.next_billing_date)
+      : NaN;
+    if (!Number.isFinite(periodEndMs) || periodEndMs <= nowMs) {
+      return {
+        kind: "downgrade",
+        targetStatus: "expired",
+        reason: "remote subscription cancelled and period has ended",
+      };
+    }
+
+    const periodEnd = new Date(periodEndMs).toISOString();
+    const needsSync =
+      currentSub.status !== "cancelled" ||
+      !currentSub.cancel_at_period_end ||
+      currentSub.current_period_end !== periodEnd;
+
+    return needsSync
+      ? {
+          kind: "sync",
+          planId: currentSub.plan_id,
+          status: "cancelled",
+          cancelAtPeriodEnd: true,
+          periodEnd,
+          syncProfilePlan: false,
+          reason: "synced pending cancellation metadata",
+        }
+      : { kind: "noop" };
+  }
+
+  const planId = resolvePlanForEvent(
+    {
+      type: "subscription.plan_changed",
+      productId: remote.product_id ?? null,
+    },
+    products
+  );
+  if (!planId) {
+    return { kind: "unresolved", reason: "could not map remote product_id" };
+  }
+
+  const normalizedStatus = remoteStatus as SubscriptionStatus;
+  const cancelAtPeriodEnd = Boolean(remote.cancel_at_next_billing_date);
+  const periodEnd = resolvePeriodEnd(remote.next_billing_date);
+
+  const planDrifted = planId !== currentSub.plan_id;
+  const statusDrifted = normalizedStatus !== currentSub.status;
+  const cancelFlagDrifted =
+    cancelAtPeriodEnd !== Boolean(currentSub.cancel_at_period_end);
+
+  if (planDrifted || statusDrifted || cancelFlagDrifted) {
+    return {
+      kind: "sync",
+      planId,
+      status: normalizedStatus,
+      cancelAtPeriodEnd,
+      periodEnd,
+      syncProfilePlan:
+        planDrifted &&
+        (normalizedStatus === "active" || normalizedStatus === "trialing"),
+      reason: "remote subscription state drifted",
+    };
+  }
+
+  return { kind: "noop" };
 }
 
 function readString(

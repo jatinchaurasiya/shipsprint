@@ -241,6 +241,7 @@ create table if not exists public.subscriptions (
   status                 text not null default 'active',
   current_period_end     timestamptz,
   cancel_at_period_end   boolean not null default false,
+  last_event_at          timestamptz,
   created_at             timestamptz not null default now(),
   updated_at             timestamptz not null default now()
 );
@@ -249,6 +250,7 @@ alter table public.subscriptions add column if not exists product_id           t
 alter table public.subscriptions add column if not exists status               text        not null default 'active';
 alter table public.subscriptions add column if not exists current_period_end   timestamptz;
 alter table public.subscriptions add column if not exists cancel_at_period_end boolean     not null default false;
+alter table public.subscriptions add column if not exists last_event_at        timestamptz;
 alter table public.subscriptions add column if not exists created_at           timestamptz not null default now();
 alter table public.subscriptions add column if not exists updated_at           timestamptz not null default now();
 
@@ -350,18 +352,26 @@ create index if not exists idx_checkout_intents_sub  on public.checkout_intents 
   where dodo_subscription_id is not null;
 
 create table if not exists public.webhook_events (
-  id          bigserial primary key,
-  event_type  text not null,
-  payload     jsonb not null default '{}'::jsonb,
-  processed   boolean not null default false,
-  note        text,
-  received_at timestamptz not null default now()
+  id              bigserial primary key,
+  webhook_id      text,
+  event_type      text not null,
+  event_timestamp timestamptz,
+  payload         jsonb not null default '{}'::jsonb,
+  processed       boolean not null default false,
+  note            text,
+  received_at     timestamptz not null default now()
 );
 
-alter table public.webhook_events add column if not exists payload     jsonb       not null default '{}'::jsonb;
-alter table public.webhook_events add column if not exists processed   boolean     not null default false;
-alter table public.webhook_events add column if not exists note        text;
-alter table public.webhook_events add column if not exists received_at timestamptz not null default now();
+alter table public.webhook_events add column if not exists webhook_id      text;
+alter table public.webhook_events add column if not exists event_timestamp timestamptz;
+alter table public.webhook_events add column if not exists payload         jsonb       not null default '{}'::jsonb;
+alter table public.webhook_events add column if not exists processed       boolean     not null default false;
+alter table public.webhook_events add column if not exists note            text;
+alter table public.webhook_events add column if not exists received_at     timestamptz not null default now();
+
+create unique index if not exists idx_webhook_events_webhook_id
+  on public.webhook_events (webhook_id)
+  where webhook_id is not null;
 
 create index if not exists idx_webhook_events_type_received
   on public.webhook_events (event_type, received_at desc);

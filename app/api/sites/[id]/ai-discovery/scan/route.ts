@@ -5,10 +5,13 @@ import { logger } from "@/lib/logger";
 import { canUseAiDiscovery } from "@/lib/plans";
 import { rateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 import { clientKey } from "@/lib/request";
+import { assertPublicHostname } from "@/lib/ssrf";
 import { calculateDiscoverabilityHealth } from "@/lib/ai-discovery";
 import type { Site, Plan } from "@/types/database";
 
 export const runtime = "nodejs";
+
+const SCAN_FETCH_TIMEOUT_MS = 4_000;
 
 export async function POST(
   request: NextRequest,
@@ -80,7 +83,45 @@ export async function POST(
     const typedSite = site as Site;
     const isPublished = typedSite.status === "published";
 
-    // Strictly resolve target domain from verified site properties (SSRF defense)
+    // HIGH-3: If a custom domain is attached, require verified ownership/routing
+    // status === "active" AND verify DNS resolves exclusively to public IPs.
+    if (typedSite.custom_domain) {
+      const { data: verification } = await supabase
+        .from("domain_verifications")
+        .select("status")
+        .eq("site_id", id)
+        .maybeSingle();
+
+      if (verification?.status !== "active") {
+        return NextResponse.json(
+          {
+            error:
+              "Connect and verify your custom domain before scanning its live endpoints.",
+          },
+          { status: 403 }
+        );
+      }
+
+      if (isPublished) {
+        const dnsGuard = await assertPublicHostname(typedSite.custom_domain);
+        if (!dnsGuard.ok) {
+          logger.warn("blocked AI scan SSRF target", {
+            site_id: id,
+            custom_domain: typedSite.custom_domain,
+            reason: dnsGuard.reason,
+          });
+          return NextResponse.json(
+            {
+              error:
+                "Custom domain resolves to a restricted or non-public address.",
+            },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
+    // Strictly resolve target domain from verified site properties
     const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000";
     const appOrigin = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
@@ -90,57 +131,46 @@ export async function POST(
       ? `${appOrigin}/site/${typedSite.slug}`
       : `https://${typedSite.slug}.${rootDomain}`;
 
+    const robotsUrl = typedSite.custom_domain
+      ? `https://${typedSite.custom_domain}/robots.txt`
+      : rootDomain.includes("localhost")
+      ? `${appOrigin}/robots.txt`
+      : `https://${typedSite.slug}.${rootDomain}/robots.txt`;
+
+    const sitemapUrl = typedSite.custom_domain
+      ? `https://${typedSite.custom_domain}/sitemap.xml`
+      : rootDomain.includes("localhost")
+      ? `${appOrigin}/sitemap.xml`
+      : `https://${typedSite.slug}.${rootDomain}/sitemap.xml`;
+
     let isLiveReachable = false;
     let robotsAccessible = false;
     let sitemapAccessible = false;
 
-    // Real HTTP diagnostic verification
+    // Real HTTP diagnostic verification: all 3 requests run concurrently with
+    // strict redirect: "error" (blocking 302 SSRF redirects) and bounded 4s timeouts.
     if (isPublished) {
-      const abortController = new AbortController();
-      const timeoutId = setTimeout(() => abortController.abort(), 4000);
-
-      try {
-        const pageRes = await fetch(targetBaseUrl, {
+      const fetchChecked = (url: string, accept: string) =>
+        fetch(url, {
           method: "GET",
           headers: {
             "User-Agent": "ShipSprint-Discoverability-Auditor/1.0 (+https://shipsprint.site)",
-            Accept: "text/html",
+            Accept: accept,
           },
-          signal: abortController.signal,
+          redirect: "error",
+          signal: AbortSignal.timeout(SCAN_FETCH_TIMEOUT_MS),
           cache: "no-store",
-        });
+        }).catch(() => null);
 
-        isLiveReachable = pageRes.ok;
-      } catch {
-        isLiveReachable = false;
-      } finally {
-        clearTimeout(timeoutId);
-      }
+      const [pageRes, rRes, sRes] = await Promise.all([
+        fetchChecked(targetBaseUrl, "text/html"),
+        fetchChecked(robotsUrl, "text/plain"),
+        fetchChecked(sitemapUrl, "application/xml,text/xml"),
+      ]);
 
-      // Check robots.txt and sitemap.xml
-      const robotsUrl = typedSite.custom_domain
-        ? `https://${typedSite.custom_domain}/robots.txt`
-        : rootDomain.includes("localhost")
-        ? `${appOrigin}/robots.txt`
-        : `https://${typedSite.slug}.${rootDomain}/robots.txt`;
-
-      const sitemapUrl = typedSite.custom_domain
-        ? `https://${typedSite.custom_domain}/sitemap.xml`
-        : rootDomain.includes("localhost")
-        ? `${appOrigin}/sitemap.xml`
-        : `https://${typedSite.slug}.${rootDomain}/sitemap.xml`;
-
-      try {
-        const [rRes, sRes] = await Promise.all([
-          fetch(robotsUrl, { method: "GET", cache: "no-store" }).catch(() => null),
-          fetch(sitemapUrl, { method: "GET", cache: "no-store" }).catch(() => null),
-        ]);
-        robotsAccessible = Boolean(rRes?.ok);
-        sitemapAccessible = Boolean(sRes?.ok);
-      } catch {
-        robotsAccessible = false;
-        sitemapAccessible = false;
-      }
+      isLiveReachable = Boolean(pageRes?.ok);
+      robotsAccessible = Boolean(rRes?.ok);
+      sitemapAccessible = Boolean(sRes?.ok);
     }
 
     const health = calculateDiscoverabilityHealth(typedSite, {
@@ -151,7 +181,7 @@ export async function POST(
 
     // Save diagnostic results to database
     const nowIso = new Date().toISOString();
-    await supabase
+    const { error: updateError } = await supabase
       .from("sites")
       .update({
         ai_score: health.score,
@@ -160,6 +190,13 @@ export async function POST(
         updated_at: nowIso,
       })
       .eq("id", id);
+
+    if (updateError) {
+      logger.warn("failed to persist ai discovery scan results", {
+        site_id: id,
+        detail: updateError.message,
+      });
+    }
 
     return NextResponse.json({
       success: true,

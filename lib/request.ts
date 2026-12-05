@@ -19,17 +19,43 @@ function dailySalt() {
   return createHash("sha256").update(`${secret}:${day}`).digest();
 }
 
+function normalizeIpCandidate(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let cleaned = raw.trim().replace(/^\[|\]$/g, "");
+  if (!cleaned) return null;
+  if (cleaned.toLowerCase().startsWith("::ffff:")) {
+    cleaned = cleaned.slice(7);
+  }
+  return cleaned || null;
+}
+
+/**
+ * Extracts the client IP behind our Caddy reverse proxy without trusting
+ * client-supplied left-most `X-Forwarded-For` entries (spoofable when upstream
+ * proxies append rather than replace).
+ *
+ * Priority:
+ *   1. `x-real-ip` — set directly from `{remote_host}` by Caddy.
+ *   2. Right-most non-empty `x-forwarded-for` entry — appended by the nearest
+ *      trusted proxy hop, never client-controlled.
+ *   3. `cf-connecting-ip` — only if neither header above is present.
+ */
 export function getClientIp(request: NextRequest): string {
+  const realIp = normalizeIpCandidate(request.headers.get("x-real-ip"));
+  if (realIp) return realIp;
+
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
-    // Left-most entry is the original client.
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+    const entries = forwarded
+      .split(",")
+      .map((entry) => normalizeIpCandidate(entry))
+      .filter((entry): entry is string => Boolean(entry));
+    const rightMost = entries[entries.length - 1];
+    if (rightMost) return rightMost;
   }
+
   return (
-    request.headers.get("x-real-ip") ??
-    request.headers.get("cf-connecting-ip") ??
-    "unknown"
+    normalizeIpCandidate(request.headers.get("cf-connecting-ip")) ?? "unknown"
   );
 }
 

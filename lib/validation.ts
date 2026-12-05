@@ -501,6 +501,19 @@ export const subscribeSchema = z
 
 export type ValidatedSubscribe = z.infer<typeof subscribeSchema>;
 
+export const clientErrorReportSchema = z
+  .object({
+    where: shortText(120).min(1),
+    name: shortText(120).optional(),
+    message: z.string().trim().min(1).max(1000),
+    digest: shortText(120).optional(),
+    stack: z.string().trim().max(4000).optional(),
+    url: shortText(512).optional(),
+  })
+  .strict();
+
+export type ValidatedClientErrorReport = z.infer<typeof clientErrorReportSchema>;
+
 /** Flattens Zod issues into a single client-safe message. */
 export function firstIssue(error: z.ZodError): string {
   const issue = error.issues[0];

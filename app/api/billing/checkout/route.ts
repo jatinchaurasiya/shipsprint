@@ -87,25 +87,52 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("plan_id")
+    .select("plan_id, dodo_customer_id")
     .eq("id", user.id)
     .single();
 
+  if (profileError && profileError.code !== "PGRST116") {
+    logger.exception("failed to load profile for checkout", profileError, {
+      user_id: user.id,
+    });
+    return NextResponse.json(
+      { error: "Billing is temporarily unavailable. Please try again shortly." },
+      { status: 503 }
+    );
+  }
+
   const currentPlan = (profile?.plan_id ?? "free") as PlanId;
 
-  // Switching billing period on the same tier is a legitimate purchase, so the
-  // guard is on tier rank rather than equality.
-  if (planRank(product.plan_id) <= planRank(currentPlan)) {
+  // Switching billing period on the same tier (e.g. monthly <-> yearly) is a
+  // legitimate purchase, so only strictly lower-ranked tiers are blocked here.
+  if (planRank(product.plan_id) < planRank(currentPlan)) {
     return NextResponse.json(
       {
         error: isUpgrade(currentPlan, product.plan_id)
           ? "That plan is not an upgrade from your current one."
-          : "You are already on this plan or a higher one.",
+          : "You are already on a higher plan. Use the billing portal to manage your subscription.",
       },
       { status: 409 }
     );
+  }
+
+  if (planRank(product.plan_id) === planRank(currentPlan) && currentPlan !== "free") {
+    const { data: activeSub } = await admin
+      .from("subscriptions")
+      .select("product_id")
+      .eq("user_id", user.id)
+      .in("status", ["active", "trialing"])
+      .limit(1)
+      .maybeSingle();
+
+    if (activeSub?.product_id === product.id) {
+      return NextResponse.json(
+        { error: "You are already subscribed to this billing plan." },
+        { status: 409 }
+      );
+    }
   }
 
   let checkout;
@@ -114,6 +141,7 @@ export async function POST(request: NextRequest) {
       userId: user.id,
       userEmail: user.email,
       userName: (user.user_metadata?.name as string | undefined) ?? null,
+      existingCustomerId: profile?.dodo_customer_id ?? null,
       product,
       appUrl: publicEnv().NEXT_PUBLIC_APP_URL,
     });
@@ -141,7 +169,7 @@ export async function POST(request: NextRequest) {
 
   // The authoritative link from checkout back to user. The webhook resolves the
   // subscription through this rather than depending on metadata propagation.
-  await admin.from("checkout_intents").insert({
+  const { error: intentError } = await admin.from("checkout_intents").insert({
     user_id: user.id,
     product_id: product.id,
     plan_id: product.plan_id,
@@ -149,12 +177,32 @@ export async function POST(request: NextRequest) {
     status: "pending",
   });
 
-  // Persist the customer id now rather than waiting for a webhook, so the
-  // billing portal is reachable as soon as checkout starts.
-  await admin
-    .from("profiles")
-    .update({ dodo_customer_id: checkout.customerId })
-    .eq("id", user.id);
+  if (intentError) {
+    logger.exception("failed to record checkout intent", intentError, {
+      user_id: user.id,
+      session_id: checkout.sessionId,
+    });
+    return NextResponse.json(
+      { error: "Could not start checkout session. Please try again." },
+      { status: 500 }
+    );
+  }
+
+  // Only persist dodo_customer_id if the user does not yet have one so an
+  // abandoned secondary checkout never overwrites an active billing customer.
+  if (!profile?.dodo_customer_id) {
+    const { error: customerUpdateError } = await admin
+      .from("profiles")
+      .update({ dodo_customer_id: checkout.customerId })
+      .eq("id", user.id)
+      .is("dodo_customer_id", null);
+
+    if (customerUpdateError) {
+      logger.exception("failed to persist dodo customer id", customerUpdateError, {
+        user_id: user.id,
+      });
+    }
+  }
 
   return NextResponse.json({ url: checkout.checkoutUrl });
 }

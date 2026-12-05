@@ -107,6 +107,7 @@ export interface CheckoutInput {
   userId: string;
   userEmail: string;
   userName?: string | null;
+  existingCustomerId?: string | null;
   product: Product;
   appUrl: string;
   metadata?: Record<string, string>;
@@ -138,21 +139,23 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
     ...(input.metadata ?? {}),
   };
 
-  // Create the customer explicitly rather than passing an inline address.
-  //
-  // The inline `customer: { email, name }` form (NewCustomer) accepts no
-  // metadata, and the checkout-session response does not return a customer id.
-  // That combination is why `profiles.dodo_customer_id` was previously never
-  // populated, leaving every subscriber without a reachable billing portal.
-  const customer = await dodo.customers.create({
-    email: input.userEmail,
-    name: input.userName || input.userEmail,
-    metadata: mergedMetadata,
-  });
+  // Reuse an existing customer id when present so abandoned checkouts never
+  // create orphan Dodo customers or strand the billing portal. Otherwise
+  // create the customer explicitly so metadata and customer_id are bound.
+  const existingCustomerId = input.existingCustomerId?.trim();
+  const customerId = existingCustomerId
+    ? existingCustomerId
+    : (
+        await dodo.customers.create({
+          email: input.userEmail,
+          name: input.userName || input.userEmail,
+          metadata: mergedMetadata,
+        })
+      ).customer_id;
 
   const session = await dodo.checkoutSessions.create({
     product_cart: [{ product_id: input.product.dodo_product_id, quantity: 1 }],
-    customer: { customer_id: customer.customer_id },
+    customer: { customer_id: customerId },
     // Session metadata is a second path back to the user. The checkout_intents
     // row is the authoritative one; this is belt and braces.
     metadata: mergedMetadata,
@@ -171,7 +174,7 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
   return {
     checkoutUrl: session.checkout_url,
     sessionId: session.session_id,
-    customerId: customer.customer_id,
+    customerId,
   };
 }
 

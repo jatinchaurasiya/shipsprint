@@ -5,6 +5,9 @@ import {
   ENTITLING_EVENTS,
   FAILURE_EVENTS,
   classifyEntitlingResolution,
+  classifyRemoteSubscription,
+  isStaleEvent,
+  parseWebhookEventTimestamp,
   resolvePeriodEnd,
   resolvePlanForEvent,
   resolveProductForEvent,
@@ -21,24 +24,15 @@ import type { ProductId, SubscriptionStatus } from "@/types/database";
  * Register this endpoint as:
  *     https://shipsprint.site/api/billing/webhook
  *
- * SECURITY
- *   Signature verification is MANDATORY. The previous handler made it
- *   conditional: with the webhook key unset it fell through to
- *   `JSON.parse(rawBody)`, so anyone could POST a crafted event and set their
- *   own `profiles.plan_id` to "pro". There is no development bypass in this
- *   file; the endpoint returns 503 rather than acting on an unverifiable
- *   request.
- *
- * USER RESOLUTION
- *   Deliberately does not rely on metadata propagating from the checkout
- *   session to the subscription payload. A `checkout_intents` row is written
- *   before the customer is redirected to Dodo, and the user is resolved from
- *   it. Metadata is a fallback only.
- *
- * TIER RESOLUTION
- *   The Dodo `product_id` is mapped through the `products` catalogue, so the
- *   plan id lives in one place in the database rather than in environment
- *   variables duplicated across the codebase.
+ * SECURITY & DURABILITY (H7 + HIGH-4):
+ *   - Mandatory cryptographic signature verification (503 if unconfigured, 400 on invalid sig).
+ *   - Atomic deduplication keyed by Dodo's `webhook-id` header: already-processed
+ *     deliveries return 200 `{ duplicate: true }`, while failed prior deliveries
+ *     (`processed = false`) are allowed to retry.
+ *   - Monotonic `event_timestamp` vs `subscriptions.last_event_at` guard so delayed
+ *     out-of-order deliveries never overwrite newer subscription/plan state.
+ *   - Every database write checks `{ error }` and throws on failure so the handler
+ *     returns 500 (triggering Dodo retries) rather than silently swallowing errors.
  */
 
 export const runtime = "nodejs";
@@ -76,8 +70,18 @@ function readString(
 
 type Admin = ReturnType<typeof createAdminClient>;
 
+function assertNoDbError(
+  result: { error: { message: string; code?: string } | null },
+  context: string
+): void {
+  if (result.error) {
+    throw new Error(`${context}: ${result.error.message}`);
+  }
+}
+
 async function resolveUserId(admin: Admin, event: DodoEvent): Promise<string | null> {
-  const subscriptionId = event.data.subscription_id;
+  const subscriptionId =
+    event.data.subscription_id ?? event.data.subscription?.subscription_id;
   const { metadata, customer } = event.data;
 
   // 1. Authoritative: the intent recorded when checkout was created.
@@ -101,7 +105,7 @@ async function resolveUserId(admin: Admin, event: DodoEvent): Promise<string | n
   if (fromCustomer) return fromCustomer;
 
   // 4. Last resort: find the profile that already holds this customer id.
-  const customerId = customer?.customer_id;
+  const customerId = customer?.customer_id ?? event.data.customer_id;
   if (customerId) {
     const { data: profile } = await admin
       .from("profiles")
@@ -140,8 +144,6 @@ export async function POST(request: NextRequest) {
   try {
     env = serverEnv();
   } catch (error) {
-    // No webhook secret means the endpoint cannot authenticate a sender, so it
-    // must refuse to act rather than trust the payload.
     logger.exception("billing webhook misconfigured", error);
     return NextResponse.json({ error: "Webhook is not configured." }, { status: 503 });
   }
@@ -165,33 +167,104 @@ export async function POST(request: NextRequest) {
   }
 
   const eventType = event.type;
+  const webhookId = request.headers.get("webhook-id")?.trim() || null;
+  const eventTimestamp =
+    parseWebhookEventTimestamp(
+      event.timestamp,
+      request.headers.get("webhook-timestamp")
+    ) ?? new Date().toISOString();
+
   const admin = createAdminClient();
 
-  // Record every delivery before acting on it. This is the only way to answer
-  // "did the upgrade webhook arrive?" after the fact, and Dodo retries on a
-  // non-2xx response, so the duplicates are useful signal.
+  // Atomic webhook-id deduplication. Retries reuse the same webhook-id:
+  //   - If processed=true already: short-circuit with 200 duplicate.
+  //   - If processed=false (previous attempt returned 500): allow retry.
   let eventRowId: number | null = null;
-  try {
-    const { data: inserted } = await admin
-      .from("webhook_events")
-      .insert({
-        event_type: eventType,
-        payload: event as unknown as Record<string, unknown>,
-      })
-      .select("id")
-      .single();
-    eventRowId = inserted?.id ?? null;
-  } catch (error) {
-    logger.warn("could not record webhook event", {
+  const insertResult = await admin
+    .from("webhook_events")
+    .insert({
+      webhook_id: webhookId,
       event_type: eventType,
-      detail: error instanceof Error ? error.message : String(error),
-    });
+      event_timestamp: eventTimestamp,
+      payload: event as unknown as Record<string, unknown>,
+    })
+    .select("id")
+    .single();
+
+  if (insertResult.error) {
+    if (insertResult.error.code === "23505" && webhookId) {
+      const { data: existing } = await admin
+        .from("webhook_events")
+        .select("id, processed")
+        .eq("webhook_id", webhookId)
+        .maybeSingle();
+
+      if (existing?.processed) {
+        logger.info("ignored duplicate billing webhook", {
+          webhook_id: webhookId,
+          event_type: eventType,
+          event_row: existing.id,
+        });
+        return NextResponse.json({ received: true, duplicate: true });
+      }
+      eventRowId = existing?.id ?? null;
+    } else if (
+      insertResult.error.code === "42703" ||
+      insertResult.error.code === "PGRST204"
+    ) {
+      // Rolling deploy tolerance if 021_webhook_idempotency has not applied yet.
+      const fallback = await admin
+        .from("webhook_events")
+        .insert({
+          event_type: eventType,
+          payload: {
+            ...(event as unknown as Record<string, unknown>),
+            ...(webhookId ? { _webhook_id: webhookId } : {}),
+          },
+        })
+        .select("id")
+        .single();
+      eventRowId = fallback.data?.id ?? null;
+    } else {
+      logger.warn("could not record webhook event", {
+        event_type: eventType,
+        webhook_id: webhookId,
+        detail: insertResult.error.message,
+      });
+    }
+  } else {
+    eventRowId = insertResult.data?.id ?? null;
   }
 
-  logger.info("dodo webhook received", { event_type: eventType, event_row: eventRowId });
+  logger.info("dodo webhook received", {
+    event_type: eventType,
+    webhook_id: webhookId,
+    event_row: eventRowId,
+  });
 
   const subscriptionId =
     event.data.subscription_id ?? event.data.subscription?.subscription_id;
+
+  // Monotonic timestamp check to guard against delayed out-of-order deliveries.
+  if (subscriptionId) {
+    const { data: existingSub } = await admin
+      .from("subscriptions")
+      .select("last_event_at")
+      .eq("dodo_subscription_id", subscriptionId)
+      .maybeSingle();
+
+    if (isStaleEvent(eventTimestamp, existingSub?.last_event_at)) {
+      logger.warn("ignored stale out-of-order billing webhook", {
+        event_type: eventType,
+        webhook_id: webhookId,
+        subscription_id: subscriptionId,
+        event_timestamp: eventTimestamp,
+        last_event_at: existingSub?.last_event_at ?? null,
+      });
+      await markEvent(admin, eventRowId, true, "ignored stale out-of-order event");
+      return NextResponse.json({ received: true, stale: true });
+    }
+  }
 
   try {
     if (ENTITLING_EVENTS.has(eventType)) {
@@ -207,10 +280,12 @@ export async function POST(request: NextRequest) {
       const outcome = classifyEntitlingResolution(facts, products, userId);
       if (outcome.kind === "retry") {
         // A 200 here would make Dodo mark the delivery done and never retry, so
-        // the customer's entitlement would silently drift (the H7 bug). Return
-        // 5xx so Dodo re-delivers, and log at error with the identifiers needed
-        // to reconcile by hand if retries are exhausted.
-        logger.error("billing event could not be resolved; asking Dodo to retry", {
+        // the customer's entitlement would silently drift (H7).
+        const logMsg =
+          eventType === "subscription.plan_changed"
+            ? "plan_changed could not be resolved; asking Dodo to retry"
+            : "billing event could not be resolved; asking Dodo to retry";
+        logger.error(logMsg, {
           event_type: eventType,
           reason: outcome.reason,
           subscription_id: subscriptionId ?? null,
@@ -226,7 +301,6 @@ export async function POST(request: NextRequest) {
 
       const planId = resolvePlanForEvent(facts, products);
       if (!planId) {
-        // Defensive: classify said ok but the plan vanished between calls.
         logger.error("entitling event resolved but plan disappeared", {
           event_type: eventType,
           dodo_product_id: event.data.product_id ?? null,
@@ -239,47 +313,53 @@ export async function POST(request: NextRequest) {
       const productId: ProductId | null = product?.id ?? null;
       const periodEnd = resolvePeriodEnd(event.data.next_billing_date);
       const status: SubscriptionStatus = event.data.status ?? "active";
+      const customerId = await resolveCustomerId(admin, userId!, event);
+      const nowIso = new Date().toISOString();
 
-      await admin
-        .from("profiles")
-        .update({
-          plan_id: planId,
-          dodo_customer_id: await resolveCustomerId(admin, userId!, event),
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", userId!);
+      assertNoDbError(
+        await admin
+          .from("profiles")
+          .update({
+            plan_id: planId,
+            ...(customerId ? { dodo_customer_id: customerId } : {}),
+            updated_at: nowIso,
+          })
+          .eq("id", userId!),
+        "profiles.update failed during entitling webhook"
+      );
 
       if (subscriptionId) {
-        await admin.from("subscriptions").upsert(
-          {
-            user_id: userId!,
-            dodo_subscription_id: subscriptionId,
-            plan_id: planId,
-            product_id: productId,
-            status,
-            current_period_end: periodEnd,
-            cancel_at_period_end: Boolean(event.data.cancel_at_next_billing_date),
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "dodo_subscription_id" }
+        assertNoDbError(
+          await admin.from("subscriptions").upsert(
+            {
+              user_id: userId!,
+              dodo_subscription_id: subscriptionId,
+              plan_id: planId,
+              product_id: productId,
+              status,
+              current_period_end: periodEnd,
+              cancel_at_period_end: Boolean(event.data.cancel_at_next_billing_date),
+              last_event_at: eventTimestamp,
+              updated_at: nowIso,
+            },
+            { onConflict: "dodo_subscription_id" }
+          ),
+          "subscriptions.upsert failed during entitling webhook"
         );
 
-        // Link and close the checkout intent that produced this subscription.
-        //
-        // On the FIRST entitling event the intent's dodo_subscription_id is
-        // still null (it is set here), so filtering by subscription id alone
-        // would never match and the intent would stay "pending" forever. Bind
-        // this subscription to the user's open intent(s) and close them — but
-        // never touch an intent already bound to a DIFFERENT subscription, so a
-        // second concurrent checkout is not clobbered (the H7 narrowing).
-        await admin
-          .from("checkout_intents")
-          .update({ dodo_subscription_id: subscriptionId, status: "completed" })
-          .eq("user_id", userId!)
-          .eq("status", "pending")
-          .or(
-            `dodo_subscription_id.is.null,dodo_subscription_id.eq.${subscriptionId}`
-          );
+        // Link and close the checkout intent that produced this subscription,
+        // without touching any intent bound to a different subscription.
+        assertNoDbError(
+          await admin
+            .from("checkout_intents")
+            .update({ dodo_subscription_id: subscriptionId, status: "completed" })
+            .eq("user_id", userId!)
+            .eq("status", "pending")
+            .or(
+              `dodo_subscription_id.is.null,dodo_subscription_id.eq.${subscriptionId}`
+            ),
+          "checkout_intents.update failed during entitling webhook"
+        );
       }
 
       await markEvent(admin, eventRowId, true, outcome.note);
@@ -289,12 +369,17 @@ export async function POST(request: NextRequest) {
     if (FAILURE_EVENTS.has(eventType)) {
       const userId = await resolveUserId(admin, event);
       if (userId && subscriptionId) {
-        // Keep the plan. Dunning runs its own grace period and the customer has
-        // not lost access yet; only `subscription.expired` ends the period.
-        await admin
-          .from("subscriptions")
-          .update({ status: "past_due", updated_at: new Date().toISOString() })
-          .eq("dodo_subscription_id", subscriptionId);
+        assertNoDbError(
+          await admin
+            .from("subscriptions")
+            .update({
+              status: "past_due",
+              last_event_at: eventTimestamp,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("dodo_subscription_id", subscriptionId),
+          "subscriptions.update failed during failure webhook"
+        );
       }
       await markEvent(admin, eventRowId, true, "past_due");
       return NextResponse.json({ received: true, degraded: true });
@@ -302,46 +387,56 @@ export async function POST(request: NextRequest) {
 
     if (eventType === "subscription.cancelled") {
       if (subscriptionId) {
-        await admin
-          .from("subscriptions")
-          .update({
-            status: "cancelled",
-            cancel_at_period_end: true,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("dodo_subscription_id", subscriptionId);
+        assertNoDbError(
+          await admin
+            .from("subscriptions")
+            .update({
+              status: "cancelled",
+              cancel_at_period_end: true,
+              last_event_at: eventTimestamp,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("dodo_subscription_id", subscriptionId),
+          "subscriptions.update failed during cancellation webhook"
+        );
       }
-      // The profile plan is intentionally NOT downgraded here. The customer
-      // paid for the remainder of the period; the expiry cron downgrades once
-      // the period actually ends.
       await markEvent(admin, eventRowId, true, "pending expiry");
       return NextResponse.json({ received: true, pending_expiry: true });
     }
 
     if (eventType === "subscription.expired") {
       if (subscriptionId) {
-        const { data: sub } = await admin
+        const subResult = await admin
           .from("subscriptions")
           .update({
             status: "expired",
             cancel_at_period_end: false,
+            last_event_at: eventTimestamp,
             updated_at: new Date().toISOString(),
           })
           .eq("dodo_subscription_id", subscriptionId)
           .select("user_id")
           .maybeSingle();
 
-        if (sub?.user_id) {
-          await admin
-            .from("profiles")
-            .update({ plan_id: "free", updated_at: new Date().toISOString() })
-            .eq("id", sub.user_id);
+        assertNoDbError(subResult, "subscriptions.update failed during expiry webhook");
+
+        const targetUserId =
+          subResult.data?.user_id ?? (await resolveUserId(admin, event));
+
+        if (targetUserId) {
+          assertNoDbError(
+            await admin
+              .from("profiles")
+              .update({ plan_id: "free", updated_at: new Date().toISOString() })
+              .eq("id", targetUserId),
+            "profiles.update failed during expiry webhook"
+          );
 
           await admin.from("audit_log").insert({
-            actor_id: sub.user_id,
+            actor_id: targetUserId,
             action: "subscription.expired",
             entity_type: "profile",
-            entity_id: sub.user_id,
+            entity_id: targetUserId,
           });
         }
       }
@@ -349,67 +444,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true, downgraded: true });
     }
 
-    if (eventType === "subscription.plan_changed") {
-      const products = (await loadProducts(admin as never)) as CatalogueProduct[];
-      const facts = {
-        type: eventType,
-        subscriptionId,
-        productId: event.data.product_id ?? null,
-        metadata: event.data.metadata,
-      };
-      const userId = await resolveUserId(admin, event);
-      const planId = resolvePlanForEvent(facts, products);
-
-      if (!planId || !userId) {
-        // Do NOT return 200 here. Dodo treats 200 as delivered and never
-        // retries, so the plan change would be lost and the customer would stay
-        // on the old tier forever (the H7 bug). 5xx triggers a retry; the error
-        // log carries the identifiers for manual reconciliation.
-        logger.error("plan_changed could not be resolved; asking Dodo to retry", {
-          event_type: eventType,
-          reason: !userId ? "unresolved_user" : "unresolved_plan",
-          subscription_id: subscriptionId ?? null,
-          dodo_product_id: event.data.product_id ?? null,
-          event_row: eventRowId,
-        });
-        await markEvent(
-          admin,
-          eventRowId,
-          false,
-          !userId ? "could not resolve user" : "could not map dodo product to a plan"
-        );
-        return NextResponse.json(
-          { error: "Could not resolve plan change; retry." },
-          { status: 500 }
-        );
-      }
-
-      const product = resolveProductForEvent(facts, products);
-      await admin
-        .from("profiles")
-        .update({ plan_id: planId, updated_at: new Date().toISOString() })
-        .eq("id", userId);
-
-      if (subscriptionId) {
-        await admin
-          .from("subscriptions")
-          .update({
-            plan_id: planId,
-            product_id: product?.id ?? null,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("dodo_subscription_id", subscriptionId);
-      }
-
-      await markEvent(admin, eventRowId, true, `plan changed to ${planId}`);
-      return NextResponse.json({ received: true, plan_changed: true, plan: planId });
-    }
-
     await markEvent(admin, eventRowId, true, "ignored");
     return NextResponse.json({ received: true, ignored: true });
   } catch (error) {
     logger.exception("billing webhook processing failed", error, {
       event_type: eventType,
+      webhook_id: webhookId,
       event_row: eventRowId,
     });
     await markEvent(admin, eventRowId, false, "processing error");
@@ -437,16 +477,6 @@ async function markEvent(
 /**
  * Nightly reconciliation.
  *
- * Two jobs:
- *
- *   1. Expire lapsed subscriptions (cancelled, past period end) — the existing
- *      behaviour.
- *
- *   2. Entitlement reconciliation (H7): re-read each active subscription's true
- *      state from Dodo and assert `profiles.plan_id` matches. This catches any
- *      webhook that was lost despite retries (Dodo eventually gives up), so a
- *      paying customer can never be left on the wrong tier indefinitely.
- *
  * Schedule with:
  *   curl -H "Authorization: Bearer $CRON_SECRET" \
  *     https://shipsprint.site/api/billing/webhook
@@ -459,54 +489,76 @@ export async function GET(request: NextRequest) {
   const admin = createAdminClient();
   const now = new Date().toISOString();
 
-  const { data: lapsed } = await admin
+  const { data: lapsed, error: lapsedQueryError } = await admin
     .from("subscriptions")
     .select("id, user_id")
     .eq("status", "cancelled")
     .eq("cancel_at_period_end", true)
     .lte("current_period_end", now);
 
+  if (lapsedQueryError) {
+    logger.exception("failed to query lapsed subscriptions", lapsedQueryError);
+    return NextResponse.json({ error: "Reconciliation failed." }, { status: 500 });
+  }
+
   let downgraded = 0;
   for (const sub of lapsed ?? []) {
     if (!sub?.user_id) continue;
-    await admin
+    const { error: profErr } = await admin
       .from("profiles")
       .update({ plan_id: "free", updated_at: now })
       .eq("id", sub.user_id);
-    await admin
+    if (profErr) {
+      logger.exception("failed to downgrade lapsed profile", profErr, {
+        user_id: sub.user_id,
+      });
+      continue;
+    }
+
+    const { error: subErr } = await admin
       .from("subscriptions")
       .update({ status: "expired", cancel_at_period_end: false, updated_at: now })
       .eq("id", sub.id);
+    if (subErr) {
+      logger.exception("failed to mark lapsed subscription expired", subErr, {
+        subscription_id: sub.id,
+      });
+      continue;
+    }
     downgraded += 1;
   }
 
-  // Entitlement reconciliation: pull the live Dodo state for every
-  // non-terminal subscription and correct any drift in profiles.plan_id.
   const reconciled = await reconcileEntitlements(admin);
 
   return NextResponse.json({ checked: true, downgraded, reconciled });
 }
 
 /**
- * Re-reads each active/trialing/past_due subscription from Dodo and forces
- * `profiles.plan_id` to match the authoritative Dodo product. Returns a summary
- * for the cron response and logs each correction at error so a systemic problem
- * (e.g. a batch of dropped webhooks) is visible in alerting.
+ * Re-reads each non-terminal subscription from Dodo and reconciles BOTH
+ * `remote.status` (catching dropped `subscription.expired` / `failed` events)
+ * and `remote.product_id`.
  */
 async function reconcileEntitlements(admin: Admin): Promise<{
   checked: number;
   corrected: number;
   unresolved: number;
 }> {
-  const { data: subs } = await admin
+  const { data: subs, error: subsError } = await admin
     .from("subscriptions")
-    .select("id, user_id, dodo_subscription_id, plan_id, status")
-    .in("status", ["active", "trialing", "past_due"]);
+    .select("id, user_id, dodo_subscription_id, plan_id, status, cancel_at_period_end, current_period_end")
+    .in("status", ["active", "trialing", "past_due", "on_hold", "paused"]);
+
+  if (subsError) {
+    logger.exception("failed to query subscriptions for reconciliation", subsError);
+    return { checked: 0, corrected: 0, unresolved: 1 };
+  }
 
   const products = (await loadProducts(admin as never)) as CatalogueProduct[];
   let checked = 0;
   let corrected = 0;
   let unresolved = 0;
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
 
   for (const sub of subs ?? []) {
     if (!sub?.dodo_subscription_id) continue;
@@ -515,40 +567,101 @@ async function reconcileEntitlements(admin: Admin): Promise<{
       const remote = await getDodoClient().subscriptions.retrieve(
         sub.dodo_subscription_id
       );
-      const planId = resolvePlanForEvent(
+
+      const action = classifyRemoteSubscription(
         {
-          type: "subscription.plan_changed",
-          subscriptionId: sub.dodo_subscription_id,
-          productId: remote.product_id ?? null,
-          metadata: undefined,
+          status: remote.status,
+          product_id: remote.product_id ?? null,
+          next_billing_date: remote.next_billing_date ?? null,
+          cancel_at_next_billing_date: remote.cancel_at_next_billing_date ?? null,
         },
-        products
+        {
+          plan_id: sub.plan_id,
+          status: sub.status,
+          cancel_at_period_end: sub.cancel_at_period_end,
+          current_period_end: sub.current_period_end,
+        },
+        products,
+        nowMs
       );
-      if (!planId) {
+
+      if (action.kind === "noop") continue;
+
+      if (action.kind === "unresolved") {
         unresolved += 1;
         logger.error("reconciliation could not map subscription to a plan", {
           dodo_subscription_id: sub.dodo_subscription_id,
           dodo_product_id: remote.product_id ?? null,
+          remote_status: remote.status ?? null,
         });
         continue;
       }
-      if (planId !== sub.plan_id) {
-        logger.error("entitlement drift corrected by reconciliation", {
+
+      if (action.kind === "downgrade") {
+        assertNoDbError(
+          await admin
+            .from("profiles")
+            .update({ plan_id: "free", updated_at: nowIso })
+            .eq("id", sub.user_id),
+          "reconciliation profile downgrade failed"
+        );
+        assertNoDbError(
+          await admin
+            .from("subscriptions")
+            .update({
+              status: action.targetStatus,
+              cancel_at_period_end: false,
+              updated_at: nowIso,
+            })
+            .eq("id", sub.id),
+          "reconciliation subscription downgrade failed"
+        );
+        logger.error("entitlement downgrade corrected by reconciliation", {
           user_id: sub.user_id,
           dodo_subscription_id: sub.dodo_subscription_id,
-          from: sub.plan_id,
-          to: planId,
+          from_plan: sub.plan_id,
+          from_status: sub.status,
+          to_status: action.targetStatus,
+          reason: action.reason,
         });
-        await admin
-          .from("profiles")
-          .update({ plan_id: planId, updated_at: new Date().toISOString() })
-          .eq("id", sub.user_id);
+        corrected += 1;
+        continue;
+      }
+
+      if (action.syncProfilePlan) {
+        assertNoDbError(
+          await admin
+            .from("profiles")
+            .update({ plan_id: action.planId, updated_at: nowIso })
+            .eq("id", sub.user_id),
+          "reconciliation profile sync failed"
+        );
+      }
+
+      assertNoDbError(
         await admin
           .from("subscriptions")
-          .update({ plan_id: planId, updated_at: new Date().toISOString() })
-          .eq("id", sub.id);
-        corrected += 1;
-      }
+          .update({
+            plan_id: action.planId,
+            status: action.status,
+            cancel_at_period_end: action.cancelAtPeriodEnd,
+            current_period_end: action.periodEnd ?? sub.current_period_end,
+            updated_at: nowIso,
+          })
+          .eq("id", sub.id),
+        "reconciliation subscription sync failed"
+      );
+
+      logger.error("entitlement drift corrected by reconciliation", {
+        user_id: sub.user_id,
+        dodo_subscription_id: sub.dodo_subscription_id,
+        from_plan: sub.plan_id,
+        to_plan: action.planId,
+        from_status: sub.status,
+        to_status: action.status,
+        reason: action.reason,
+      });
+      corrected += 1;
     } catch (error) {
       unresolved += 1;
       logger.exception("reconciliation failed for subscription", error, {

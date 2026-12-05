@@ -255,8 +255,9 @@ describe("H7 — webhook route source guards", () => {
     expect(src).toMatch(/status:\s*500/);
   });
 
-  it("returns 500 when plan_changed cannot be resolved", () => {
+  it("returns 500 when plan_changed cannot be resolved and has no dead branch", () => {
     expect(src).toMatch(/plan_changed could not be resolved/);
+    expect(src).not.toMatch(/if\s*\(\s*eventType\s*===\s*"subscription\.plan_changed"\s*\)/);
   });
 
   it("does NOT return a 200 {resolved:false} for unresolved events", () => {
