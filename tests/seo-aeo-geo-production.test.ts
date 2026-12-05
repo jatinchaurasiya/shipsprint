@@ -44,6 +44,10 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
       expect(src, path).toContain("follow: true");
       expect(src, path).toContain("canonical:");
     }
+    const signupSrc = read("app/(auth)/signup/page.tsx");
+    expect(signupSrc).toContain("Create your free ShipSprint account");
+    expect(signupSrc).toContain("Create your ShipSprint Basic account");
+    expect(signupSrc).toContain("Create your ShipSprint Pro account");
   });
 
   it("homepage sets ISR revalidate, self-canonical, main landmark, skip link, and removes unbacked stats", () => {

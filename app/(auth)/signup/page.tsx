@@ -21,6 +21,13 @@ function SignupForm() {
   // in visitor who opens this URL is bounced by the proxy through the very
   // same function, so the two paths cannot drift.
   const destination = postSignupDestination(searchParams);
+  const selectedPlan = searchParams.get("plan");
+  const signupHeading =
+    selectedPlan === "basic_monthly" || selectedPlan === "basic_yearly"
+      ? "Create your ShipSprint Basic account"
+      : selectedPlan === "pro_monthly" || selectedPlan === "pro_yearly"
+        ? "Create your ShipSprint Pro account"
+        : "Create your free ShipSprint account";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -140,7 +147,7 @@ function SignupForm() {
             <ShipSprintLogo href="/" size="lg" priority />
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-            Create your account
+            {signupHeading}
           </h1>
           <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1.5">
             Launch high-converting landing pages for your apps in minutes
