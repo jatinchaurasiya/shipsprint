@@ -2440,7 +2440,7 @@ export function EditorPanel({
                 <span className="block">Custom Domain</span>
                 {!isCustomDomainAllowed && (
                   <span className="mt-1.5 inline-block whitespace-nowrap px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[10px] font-semibold uppercase tracking-wider border border-zinc-200 dark:border-zinc-700">
-                    Pro Tier Only
+                    Paid Plan Required
                   </span>
                 )}
               </h3>
@@ -2456,18 +2456,18 @@ export function EditorPanel({
                   <Lock className="w-5 h-5" />
                 </div>
                 <h4 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  Connect Custom Domains with ShipSprint Pro
+                  Connect Custom Domains with Basic or Pro
                 </h4>
                 <p className="text-xs text-zinc-600 dark:text-zinc-400 max-w-xs mx-auto">
-                  Free and Basic tiers publish to `your-app.shipsprint.site`.
-                  Upgrade to Pro to connect custom domains with zero-touch TLS.
+                  Free tier publishes to `your-app.shipsprint.site`.
+                  Upgrade to Basic or Pro to connect custom domains with zero-touch TLS.
                 </p>
                 <div className="pt-2">
                   <Link
                     href="/dashboard/billing"
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold shadow-sm transition-colors"
                   >
-                    <span>Upgrade to Pro ($9.99/mo)</span>
+                    <span>Upgrade Plan</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>

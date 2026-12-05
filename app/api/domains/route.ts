@@ -265,13 +265,18 @@ export async function POST(request: NextRequest) {
     .eq("id", user.id)
     .single();
 
-  const plan = (profile?.plans as { has_custom_domain: boolean }[] | undefined)?.[0];
+  const embeddedPlan = profile?.plans as
+    | { has_custom_domain: boolean }
+    | { has_custom_domain: boolean }[]
+    | null
+    | undefined;
+  const plan = Array.isArray(embeddedPlan) ? embeddedPlan[0] : embeddedPlan;
 
   if (!plan?.has_custom_domain) {
     return NextResponse.json(
       {
         error:
-          "Custom domains require the Pro plan. Upgrade to connect your own domain.",
+          "Custom domains require a Basic or Pro plan. Upgrade to connect your own domain.",
       },
       { status: 403 }
     );
@@ -335,7 +340,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Custom domains require the Pro plan. Upgrade to connect your own domain.",
+            "Custom domains require a Basic or Pro plan. Upgrade to connect your own domain.",
         },
         { status: 403 },
       );

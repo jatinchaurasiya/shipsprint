@@ -7,7 +7,7 @@
 -- Features:
 --   - Convergent: Safe to run on brand-new OR existing Supabase databases
 --   - Transactional: Enclosed in BEGIN ... COMMIT (rolls back on any error)
---   - Hardened: Pinned search_paths, RLS on all 12 tables, strict CHECK constraints
+--   - Hardened: Pinned search_paths, RLS on all 13 tables, strict CHECK constraints
 --   - Multi-tier billing: Plans (tiers) separated from Products (monthly/yearly SKUs)
 --   - Production telemetry: Pre-aggregated SQL views with security_invoker
 -- ===========================================================================
@@ -58,9 +58,9 @@ insert into public.plans
    has_analytics_dashboard, has_email_capture, has_ai_discovery, sort_order)
 values
   ('free',  'Free',  'One landing page to get started.',
-   1,  true,  false, false, false, false, 10),
+   1,  true,  false, false, true,  false, 10),
   ('basic', 'Basic', 'For a solo launch with a real domain.',
-   3,  false, true,  false, true,  false, 20),
+   3,  false, true,  true,  true,  false, 20),
   ('pro',   'Pro',   'Multiple apps with analytics.',
    10, false, true,  true,  true,  true,  30)
 on conflict (id) do update
@@ -380,6 +380,10 @@ alter table public.templates add column if not exists sort_order        integer 
 alter table public.templates add column if not exists created_at        timestamptz not null default now();
 alter table public.templates add column if not exists updated_at        timestamptz not null default now();
 
+-- Drop obsolete phantom columns from early prototypes (matches types/database.ts).
+alter table public.templates drop column if exists theme       cascade;
+alter table public.templates drop column if exists description cascade;
+
 create index if not exists idx_templates_active on public.templates (is_active, sort_order);
 
 do $$
@@ -442,6 +446,48 @@ create unique index if not exists idx_site_subscribers_unique
 create index if not exists idx_site_subscribers_site_created
   on public.site_subscribers (site_id, created_at desc);
 
+-- Free-tier email capture cap (H3): a Free owner may collect at most 100
+-- subscribers per site. Paid tiers are unlimited. Enforced here so the
+-- database is the single truth even for direct SQL inserts; the API maps the
+-- error to a friendly 403.
+create or replace function public.enforce_free_email_capture_cap()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_is_free boolean;
+  v_count   integer;
+begin
+  select (p.id = 'free') into v_is_free
+  from public.sites s
+  join public.profiles pr on pr.id = s.user_id
+  join public.plans p on p.id = pr.plan_id
+  where s.id = new.site_id;
+
+  if v_is_free is not true then
+    return new;
+  end if;
+
+  select count(*) into v_count
+  from public.site_subscribers
+  where site_id = new.site_id;
+
+  if v_count >= 100 then
+    raise exception 'free plan email capture limit reached (100 subscribers)'
+      using errcode = '23514';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_enforce_free_email_capture_cap on public.site_subscribers;
+create trigger trg_enforce_free_email_capture_cap
+  before insert on public.site_subscribers
+  for each row execute function public.enforce_free_email_capture_cap();
+
 -- ===========================================================================
 -- 12. DATA MIGRATION
 --
@@ -478,6 +524,19 @@ update public.profiles set plan_id = 'free'
  where plan_id is null or plan_id not in ('free','basic','pro');
 
 update public.plans set site_limit = 1 where site_limit is null or site_limit < 1;
+
+-- Normalize legacy template categories so templates_category_check converges.
+update public.templates
+   set category = case
+                    when lower(trim(category)) in (
+                      'general','productivity','developer','social','finance','health','gaming','saas'
+                    ) then lower(trim(category))
+                    else 'general'
+                  end
+ where category is null
+    or category not in (
+      'general','productivity','developer','social','finance','health','gaming','saas'
+    );
 
 -- ===========================================================================
 -- 13. CONSTRAINTS
@@ -651,21 +710,28 @@ create trigger trg_templates_updated_at
   before update on public.templates
   for each row execute function public.set_updated_at();
 
--- Enforce the plan site limit in the database (joins profiles & plans)
+-- Enforce the plan site limit in the database (joins profiles & plans).
+-- Serialized per user with pg_advisory_xact_lock and fails closed if profile missing (H6).
 create or replace function public.enforce_site_limit()
-returns trigger as $$
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
 declare
   v_limit integer;
   v_count integer;
 begin
+  perform pg_advisory_xact_lock(hashtext(new.user_id::text));
+
   select pl.site_limit into v_limit
   from public.profiles pr
   join public.plans pl on pl.id = pr.plan_id
   where pr.id = new.user_id;
 
-  -- No profile yet (possible mid-signup): let the row through, API validates
   if v_limit is null then
-    return new;
+    raise exception 'Profile not found for user'
+      using errcode = 'check_violation';
   end if;
 
   select count(*) into v_count from public.sites s where s.user_id = new.user_id;
@@ -677,7 +743,7 @@ begin
 
   return new;
 end;
-$$ language plpgsql security definer set search_path = public, pg_temp;
+$$;
 
 drop trigger if exists trg_enforce_site_limit on public.sites;
 create trigger trg_enforce_site_limit
@@ -713,7 +779,7 @@ create trigger trg_reject_reserved_slug
   before insert or update of slug on public.sites
   for each row execute function public.reject_reserved_slug();
 
--- Custom domains are Pro-only, enforced in the database (H1).
+-- Custom domains require plans.has_custom_domain (Basic or Pro), enforced in the database (H1).
 create or replace function public.guard_custom_domain()
 returns trigger
 language plpgsql
@@ -742,7 +808,7 @@ begin
   where pr.id = new.user_id;
 
   if coalesce(v_has_domain, false) = false then
-    raise exception 'Custom domains require the Pro plan'
+    raise exception 'Custom domains require a Basic or Pro plan'
       using errcode = 'insufficient_privilege';
   end if;
 
@@ -932,13 +998,33 @@ begin
 end;
 $$ language plpgsql security definer set search_path = public, pg_temp;
 
+-- M4d: prune only events older than p_days that already have a durable telemetry_daily rollup.
 create or replace function public.prune_analytics(p_days integer default 90)
 returns integer as $$
 declare
   v_rows integer;
 begin
-  delete from public.analytics_events
-  where created_at < now() - make_interval(days => p_days);
+  delete from public.analytics_events ev
+  where ev.created_at < now() - make_interval(days => p_days)
+    and exists (
+      select 1
+        from public.telemetry_daily td
+       where td.site_id = ev.site_id
+         and td.day = (ev.created_at at time zone 'utc')::date
+    );
+  get diagnostics v_rows = row_count;
+  return v_rows;
+end;
+$$ language plpgsql security definer set search_path = public, pg_temp;
+
+-- M4d: prune old daily rollups too so telemetry_daily remains bounded.
+create or replace function public.prune_telemetry(p_days integer default 400)
+returns integer as $$
+declare
+  v_rows integer;
+begin
+  delete from public.telemetry_daily
+  where day < current_date - p_days;
   get diagnostics v_rows = row_count;
   return v_rows;
 end;
@@ -1117,6 +1203,9 @@ grant select on public.analytics_events to authenticated;
 
 -- Domain Verifications
 drop policy if exists "Users can view domain verifications" on public.domain_verifications;
+drop policy if exists "Users can view domain verifications for their sites" on public.domain_verifications;
+drop policy if exists "Users can manage domain verifications" on public.domain_verifications;
+drop policy if exists "Users can manage domain verifications for their sites" on public.domain_verifications;
 create policy "Users can view domain verifications" on public.domain_verifications
   for select using (exists (
     select 1 from public.sites
@@ -1172,8 +1261,10 @@ grant execute on function public.get_platform_metrics() to anon, authenticated;
 -- authenticated must never be able to prune or roll up telemetry.
 revoke execute on function public.prune_analytics(integer)  from public, anon, authenticated;
 revoke execute on function public.rollup_telemetry(integer) from public, anon, authenticated;
+revoke execute on function public.prune_telemetry(integer)  from public, anon, authenticated;
 grant execute on function public.prune_analytics(integer)  to service_role;
 grant execute on function public.rollup_telemetry(integer) to service_role;
+grant execute on function public.prune_telemetry(integer)  to service_role;
 
 -- Trigger functions are internal; clients have no reason to invoke them via RPC.
 revoke execute on function public.set_updated_at()        from public, anon, authenticated;
@@ -1181,12 +1272,14 @@ revoke execute on function public.guard_profile_plan()    from public, anon, aut
 revoke execute on function public.enforce_site_limit()    from public, anon, authenticated;
 revoke execute on function public.reject_reserved_slug()  from public, anon, authenticated;
 revoke execute on function public.handle_new_user()       from public, anon, authenticated;
+revoke execute on function public.enforce_free_email_capture_cap() from public, anon, authenticated;
 revoke execute on function public.guard_custom_domain()   from public, anon, authenticated;
 grant execute on function public.set_updated_at()       to service_role;
 grant execute on function public.guard_profile_plan()   to service_role;
 grant execute on function public.enforce_site_limit()   to service_role;
 grant execute on function public.reject_reserved_slug() to service_role;
 grant execute on function public.handle_new_user()      to service_role;
+grant execute on function public.enforce_free_email_capture_cap() to service_role;
 grant execute on function public.guard_custom_domain()  to service_role;
 
 -- Sequences & Service Role

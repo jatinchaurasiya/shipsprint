@@ -22,8 +22,9 @@ import sys
 from pathlib import Path
 
 try:
-    from pglast import parse_sql
+    from pglast import ast, parse_sql
     from pglast.ast import CreateFunctionStmt
+    from pglast.stream import RawStream
 except ImportError:  # pragma: no cover
     print("pglast is not installed. Run: pip install pglast")
     sys.exit(2)
@@ -196,6 +197,7 @@ renames = {
     "event_type fallback": r"set\s+event_type\s*=\s*'page_view'",
     "plan_id fallback": r"set\s+plan_id\s*=\s*'free'",
     "site_limit floor": r"set\s+site_limit\s*=\s*1",
+    "template category fallback": r"update\s+public\.templates\s+set\s+category",
 }
 for label, pattern in renames.items():
     if re.search(pattern, sql, re.IGNORECASE):
@@ -316,6 +318,19 @@ for table, label in [
         ok(f"client writes revoked on {table} ({label})")
     else:
         warn(f"no explicit revoke on {table}; verify no INSERT policy grants it")
+
+for legacy_policy in (
+    "Users can manage domain verifications for their sites",
+    "Users can view domain verifications for their sites",
+):
+    if re.search(
+        rf'drop\s+policy\s+if\s+exists\s+"{re.escape(legacy_policy)}"\s+on\s+public\.domain_verifications',
+        sql,
+        re.IGNORECASE,
+    ):
+        ok(f'legacy domain_verifications policy "{legacy_policy}" dropped')
+    else:
+        bad(f'missing drop policy for legacy domain_verifications policy "{legacy_policy}"')
 
 # ---------------------------------------------------------------------------
 # 6b. Profile plan is locked (C1)
@@ -715,23 +730,151 @@ for label, text in (("schema.sql", sql), ("production.sql", production_sql)):
     else:
         ok(f"{label}: idx_subscriptions_expiring matches the webhook query")
 
-# 4d: pruning must require a durable rollup, and telemetry_daily must be prunable.
-if re.search(
-    r"prune_analytics[\s\S]{0,900}?telemetry_daily", sql, re.IGNORECASE
-):
-    ok("prune_analytics only deletes events already captured by telemetry_daily")
-else:
-    bad("prune_analytics deletes events without requiring a durable telemetry_daily row")
+# 4d: pruning must require a durable rollup, and telemetry_daily must be prunable
+# in BOTH schema.sql and production.sql.
+for label, text in (("schema.sql", sql), ("production.sql", production_sql)):
+    if re.search(
+        r"prune_analytics[\s\S]{0,900}?telemetry_daily", text, re.IGNORECASE
+    ):
+        ok(f"{label}: prune_analytics requires telemetry_daily")
+    else:
+        bad(f"{label}: prune_analytics deletes events without requiring a durable telemetry_daily row")
 
-if re.search(r"function\s+public\.prune_telemetry", sql, re.IGNORECASE):
-    ok("prune_telemetry exists to bound telemetry_daily growth")
-else:
-    bad("missing prune_telemetry: telemetry_daily grows forever")
+    if re.search(r"function\s+public\.prune_telemetry", text, re.IGNORECASE):
+        ok(f"{label}: prune_telemetry exists to bound telemetry_daily growth")
+    else:
+        bad(f"{label}: missing prune_telemetry: telemetry_daily grows forever")
+
+    if re.search(
+        r"revoke\s+execute\s+on\s+function\s+public\.prune_telemetry\(integer\)\s+from\s+public",
+        text,
+        re.IGNORECASE,
+    ) and re.search(
+        r"grant\s+execute\s+on\s+function\s+public\.prune_telemetry\(integer\)\s+to\s+service_role",
+        text,
+        re.IGNORECASE,
+    ):
+        ok(f"{label}: prune_telemetry locked to service_role")
+    else:
+        bad(f"{label}: prune_telemetry is missing public revoke or service_role grant")
 
 if "prune_telemetry" in (ROOT / "app" / "api" / "cron" / "maintenance" / "route.ts").read_text(encoding="utf-8"):
     ok("the maintenance cron calls prune_telemetry")
 else:
     bad("the maintenance cron does not call prune_telemetry")
+
+# 4e: Full AST & security parity between schema.sql and production.sql (CRIT-2)
+def _normalize_fn_ast(stmt: CreateFunctionStmt) -> tuple:
+    parts: dict[str, list[str]] = {}
+    for opt in stmt.options or ():
+        if opt.defname == "as":
+            body = "".join(item.sval for item in opt.arg)
+            body = re.sub(r"--[^\n]*", "", body)
+            body = re.sub(r"\s+", " ", body).strip().lower()
+            parts.setdefault("as", []).append(body)
+        else:
+            raw_opt = re.sub(r"\s+", " ", RawStream()(opt)).strip().lower()
+            parts.setdefault(opt.defname, []).append(raw_opt)
+    ret = RawStream()(stmt.returnType).lower() if stmt.returnType else ""
+    params = tuple(RawStream()(p).lower() for p in (stmt.parameters or ()))
+    return (params, ret, tuple(sorted((k, tuple(sorted(v))) for k, v in parts.items())))
+
+
+def _extract_parity_surface(raw_statements: list) -> dict:
+    surface: dict = {
+        "tables": {},
+        "alters": set(),
+        "views": {},
+        "indexes": {},
+        "triggers": {},
+        "policies": {},
+        "inserts": {},
+        "functions": {},
+        "unlocked_secdef": set(),
+    }
+    for raw in raw_statements:
+        st = raw.stmt
+        if isinstance(st, ast.CreateStmt):
+            surface["tables"][st.relation.relname] = RawStream()(st)
+        elif isinstance(st, ast.AlterTableStmt):
+            surface["alters"].add(RawStream()(st))
+        elif isinstance(st, ast.ViewStmt):
+            surface["views"][st.view.relname] = RawStream()(st)
+        elif isinstance(st, ast.IndexStmt) and st.idxname:
+            surface["indexes"][st.idxname] = RawStream()(st)
+        elif isinstance(st, ast.CreateTrigStmt):
+            surface["triggers"][(st.relation.relname, st.trigname)] = RawStream()(st)
+        elif isinstance(st, ast.CreatePolicyStmt):
+            surface["policies"][(st.table.relname, st.policy_name)] = RawStream()(st)
+        elif isinstance(st, ast.InsertStmt):
+            surface["inserts"].setdefault(st.relation.relname, []).append(RawStream()(st))
+        elif isinstance(st, CreateFunctionStmt):
+            name = st.funcname[-1].sval if st.funcname else "?"
+            surface["functions"][name] = _normalize_fn_ast(st)
+            is_secdef = any(
+                o.defname == "security"
+                and getattr(getattr(o, "arg", None), "boolval", False)
+                for o in (st.options or ())
+            )
+            if is_secdef and name != "get_platform_metrics":
+                surface["unlocked_secdef"].add(name)
+    return surface
+
+
+if production_sql:
+    prod_stripped = re.sub(r"\\copy\b.*", "", production_sql)
+    try:
+        prod_statements = parse_sql(prod_stripped)
+        ok(f"production.sql parses as PostgreSQL ({len(prod_statements)} statements)")
+    except Exception as exc:  # noqa: BLE001
+        bad(f"production.sql parse error: {exc}")
+        prod_statements = []
+
+    if prod_statements:
+        schema_surface = _extract_parity_surface(statements)
+        prod_surface = _extract_parity_surface(prod_statements)
+
+        for category in ("tables", "views", "indexes", "triggers", "policies", "functions"):
+            s_map = schema_surface[category]
+            p_map = prod_surface[category]
+            missing_in_prod = sorted(set(s_map) - set(p_map))
+            extra_in_prod = sorted(set(p_map) - set(s_map))
+            drifted = sorted(
+                k for k in (set(s_map) & set(p_map)) if s_map[k] != p_map[k]
+            )
+            if missing_in_prod or extra_in_prod or drifted:
+                bad(
+                    f"production.sql {category} drift vs schema.sql "
+                    f"(missing={missing_in_prod}, extra={extra_in_prod}, drifted={drifted})"
+                )
+            else:
+                ok(f"production.sql {category} match schema.sql ({len(s_map)})")
+
+        if schema_surface["alters"] == prod_surface["alters"]:
+            ok(f"production.sql ALTER TABLE statements match schema.sql ({len(schema_surface['alters'])})")
+        else:
+            only_s = sorted(schema_surface["alters"] - prod_surface["alters"])
+            only_p = sorted(prod_surface["alters"] - schema_surface["alters"])
+            bad(f"production.sql ALTER TABLE drift: schema_only={len(only_s)}, prod_only={len(only_p)}")
+
+        if schema_surface["inserts"] == prod_surface["inserts"]:
+            ok("production.sql seed INSERTs (plans, products, etc.) match schema.sql")
+        else:
+            bad("production.sql seed INSERTs differ from schema.sql")
+
+        prod_unlocked = [
+            name
+            for name in sorted(prod_surface["unlocked_secdef"])
+            if not re.search(
+                rf"revoke\s+execute\s+on\s+function\s+public\.{re.escape(name)}\b",
+                production_sql,
+                re.IGNORECASE,
+            )
+        ]
+        if prod_unlocked:
+            bad(f"production.sql SECURITY DEFINER function(s) without revoke execute: {prod_unlocked}")
+        else:
+            ok("production.sql locks every SECURITY DEFINER function")
 
 # 4f: the Template type must match the real table columns.
 template_type = (ROOT / "types" / "database.ts").read_text(encoding="utf-8")

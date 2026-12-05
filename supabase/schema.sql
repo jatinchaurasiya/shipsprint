@@ -411,6 +411,10 @@ alter table public.templates add column if not exists sort_order        integer 
 alter table public.templates add column if not exists created_at        timestamptz not null default now();
 alter table public.templates add column if not exists updated_at        timestamptz not null default now();
 
+-- Drop obsolete phantom columns from early prototypes (matches types/database.ts).
+alter table public.templates drop column if exists theme       cascade;
+alter table public.templates drop column if exists description cascade;
+
 create index if not exists idx_templates_active on public.templates (is_active, sort_order);
 
 -- Now that templates exists, make the column a real foreign key.
@@ -561,6 +565,19 @@ update public.profiles set plan_id = 'free'
 -- The old CHECK allowed site_limit to be 0, which made the dashboard usage
 -- bar divide by zero.
 update public.plans set site_limit = 1 where site_limit is null or site_limit < 1;
+
+-- Normalize legacy template categories so templates_category_check converges.
+update public.templates
+   set category = case
+                    when lower(trim(category)) in (
+                      'general','productivity','developer','social','finance','health','gaming','saas'
+                    ) then lower(trim(category))
+                    else 'general'
+                  end
+ where category is null
+    or category not in (
+      'general','productivity','developer','social','finance','health','gaming','saas'
+    );
 
 -- ===========================================================================
 -- 13. CONSTRAINTS
@@ -919,7 +936,7 @@ begin
   where pr.id = new.user_id;
 
   if coalesce(v_has_domain, false) = false then
-    raise exception 'Custom domains require the Pro plan'
+    raise exception 'Custom domains require a Basic or Pro plan'
       using errcode = 'insufficient_privilege';
   end if;
 
@@ -1313,9 +1330,14 @@ grant select on public.analytics_events to authenticated;
 
 -- Domain Verifications
 -- Read-only for the owner. Verification rows are written by the service role
--- after a real DNS check. The original policy was FOR ALL with no WITH CHECK,
--- which let a user fabricate a row and bypass the Pro plan gate.
+-- after a real DNS check. The original 001 policy ("Users can manage domain
+-- verifications for their sites") was FOR ALL with no WITH CHECK, letting a user
+-- fabricate a row and bypass the paid-plan custom domain gate. Drop every
+-- legacy policy variant cleanly before creating the read-only policy.
 drop policy if exists "Users can view domain verifications" on public.domain_verifications;
+drop policy if exists "Users can view domain verifications for their sites" on public.domain_verifications;
+drop policy if exists "Users can manage domain verifications" on public.domain_verifications;
+drop policy if exists "Users can manage domain verifications for their sites" on public.domain_verifications;
 create policy "Users can view domain verifications" on public.domain_verifications
   for select using (exists (
     select 1 from public.sites
@@ -1389,6 +1411,7 @@ grant execute on function public.guard_profile_plan()   to service_role;
 grant execute on function public.enforce_site_limit()   to service_role;
 grant execute on function public.reject_reserved_slug() to service_role;
 grant execute on function public.handle_new_user()      to service_role;
+grant execute on function public.enforce_free_email_capture_cap() to service_role;
 grant execute on function public.guard_custom_domain()  to service_role;
 
 -- service_role bypasses RLS, which the webhook, the public renderer and the
