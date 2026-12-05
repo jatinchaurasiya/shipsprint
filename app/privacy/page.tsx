@@ -3,11 +3,15 @@ import { ShipSprintLogo } from "@/components/brand/logo";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 import { CONTACT_MAILTO, LEGAL_ENTITY } from "@/lib/legal-entity";
+import { JsonLdScript, buildBreadcrumbJsonLd } from "@/components/seo/json-ld";
 
 export const metadata: Metadata = {
   title: "Privacy Policy — ShipSprint",
   description:
-    "How ShipSprint collects, uses, transfers, and retains personal data, the legal bases for processing, and how to exercise your privacy rights.",
+    "How we collect, use, transfer and retain personal data, our legal bases for processing and how to exercise your privacy rights.",
+  alternates: {
+    canonical: "/privacy",
+  },
 };
 
 const linkClass = "text-blue-600 dark:text-blue-400 hover:underline";
@@ -15,10 +19,16 @@ const linkClass = "text-blue-600 dark:text-blue-400 hover:underline";
 export default function PrivacyPage() {
   return (
     <div className="min-h-screen bg-[#fafafa] dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900 font-sans">
+      <JsonLdScript
+        data={buildBreadcrumbJsonLd([
+          { name: "Home", url: `${LEGAL_ENTITY.website}/` },
+          { name: "Privacy Policy", url: `${LEGAL_ENTITY.website}/privacy` },
+        ])}
+      />
       {/* Header */}
       <header className="sticky top-0 z-50 w-full border-b border-zinc-200/60 dark:border-zinc-800/60 bg-white/70 dark:bg-zinc-950/70 backdrop-blur-xl">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <ShipSprintLogo href="/" size="sm" priority />
+          <ShipSprintLogo href="/" size="sm" />
 
           <Link
             href="/"

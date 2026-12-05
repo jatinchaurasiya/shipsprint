@@ -245,28 +245,31 @@ export async function resolveSitemapEntries(
   }
 
   // Root platform sitemap (shipsprint.site)
+  // Deterministic lastModified avoids emitting request-time timestamps that
+  // break crawler trust.
+  const staticLastMod = new Date("2026-12-05T00:00:00.000Z");
   const staticRoutes: MetadataRoute.Sitemap = [
     {
-      url: baseUrl,
-      lastModified: new Date(),
+      url: `${baseUrl}/`,
+      lastModified: staticLastMod,
       changeFrequency: "daily",
       priority: 1.0,
     },
     {
       url: `${baseUrl}/terms`,
-      lastModified: new Date(),
+      lastModified: staticLastMod,
       changeFrequency: "monthly",
       priority: 0.3,
     },
     {
       url: `${baseUrl}/privacy`,
-      lastModified: new Date(),
+      lastModified: staticLastMod,
       changeFrequency: "monthly",
       priority: 0.3,
     },
     {
       url: `${baseUrl}/imprint`,
-      lastModified: new Date(),
+      lastModified: staticLastMod,
       changeFrequency: "monthly",
       priority: 0.2,
     },

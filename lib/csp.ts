@@ -32,7 +32,7 @@ const MARKETING_ANALYTICS_ORIGINS = [
   "https://minilytics.chaursiajatin7.workers.dev",
 ];
 
-export type Surface = "marketing" | "customer";
+export type Surface = "marketing" | "marketing-static" | "customer";
 
 export interface BuildCspOptions {
   nonce?: string;
@@ -68,15 +68,19 @@ function normalizeHttpOrigin(candidate: string | null | undefined): string | nul
 /**
  * Builds a CSP string for a surface.
  *
- * `marketing` allows the Supabase auth/API origin and consent-gated analytics
- * origins; `customer` is locked to same-origin (customer sites never load
- * ShipSprint trackers or call Supabase directly from browser JS).
+ * `marketing` uses per-request nonces for dynamic auth/dashboard routes.
+ * `marketing-static` is used only on public ISR-cacheable marketing pages
+ * (zero session cookies or user-generated HTML) so edge/CDN caching works
+ * without stale per-request nonces blocking Next.js RSC hydration.
+ * `customer` is locked to same-origin with per-request nonces.
  */
 export function buildCsp(surface: Surface, options: BuildCspOptions = {}): string {
   const { nonce, isDev = false, supabaseOrigin } = options;
 
   const scriptSrc = ["'self'"];
-  if (nonce) {
+  if (surface === "marketing-static") {
+    scriptSrc.push("'unsafe-inline'");
+  } else if (nonce) {
     scriptSrc.push(`'nonce-${nonce}'`, "'strict-dynamic'");
   }
   if (isDev) {
@@ -86,7 +90,7 @@ export function buildCsp(surface: Surface, options: BuildCspOptions = {}): strin
   const connectSrc = ["'self'"];
   const frameSrc = ["'self'"];
 
-  if (surface === "marketing") {
+  if (surface === "marketing" || surface === "marketing-static") {
     const resolvedSupabase = normalizeHttpOrigin(
       supabaseOrigin !== undefined
         ? supabaseOrigin

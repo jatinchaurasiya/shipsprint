@@ -6,9 +6,30 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { resolvePublicSite } from "@/lib/site-lookup";
 import { canUseAiDiscovery } from "@/lib/plans";
 import { generateLlmsTxtContent } from "@/lib/ai-discovery";
+import { LEGAL_ENTITY } from "@/lib/legal-entity";
 import { logger } from "@/lib/logger";
 
 export const runtime = "nodejs";
+
+function buildPlatformLlmsTxt(baseUrl: string): string {
+  return [
+    `# ${LEGAL_ENTITY.brand}`,
+    "",
+    `> ${LEGAL_ENTITY.brand}: no-code app landing page builder for indie iOS and Android developers. Operated by ${LEGAL_ENTITY.operatorName} (${LEGAL_ENTITY.tradingName}, ${LEGAL_ENTITY.country}). Launch a store-ready app landing page with App Store and Google Play links, device previews, custom domains with automated TLS, and cookieless tap tracking.`,
+    "",
+    "## Key Pages",
+    `- [Home](${baseUrl}/): Overview, live 3-step preview, features, pricing, and FAQ`,
+    `- [Pricing](${baseUrl}/#pricing): Free ($0/forever), Basic ($3.99/mo), and Pro plans`,
+    `- [Imprint](${baseUrl}/imprint): Operator identity, contact details, and DMCA procedure`,
+    `- [Privacy Policy](${baseUrl}/privacy): GDPR data handling, retention, and sub-processors`,
+    `- [Terms of Service](${baseUrl}/terms): Platform terms, billing via ${LEGAL_ENTITY.merchantOfRecord}, and governing law`,
+    "",
+    "## Contact",
+    `- Support: ${LEGAL_ENTITY.supportEmail}`,
+    `- Legal & Privacy: ${LEGAL_ENTITY.legalEmail}`,
+    "",
+  ].join("\n");
+}
 
 export async function GET(request: NextRequest) {
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "shipsprint.site";
@@ -16,7 +37,14 @@ export async function GET(request: NextRequest) {
   const classified = classifyHost(rawHost);
 
   if (classified.kind === "app" || !classified.value) {
-    return new NextResponse("Not Found", { status: 404 });
+    const platformOrigin = `https://${rootDomain}`;
+    return new NextResponse(buildPlatformLlmsTxt(platformOrigin), {
+      status: 200,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "public, max-age=3600, s-maxage=3600",
+      },
+    });
   }
 
   try {

@@ -2,12 +2,16 @@
 /* Marketing: Bento Grid · blue-panel hero + user PNG iPhone frame with measured live-screen overlay (explicit user overrides gates 2/47) · F1 knobs: tiles=5, spans=mosaic, border=hairline · H2 split diptych (ratio 7/5, divider hairline) · F5 annotated proof · T4 stat strip · N5 floating pill · Ft5 Statement (shared SiteFooter, giant wordmark + office) · studied-DNA (nexbit-temlis) */
 import "@fontsource/plus-jakarta-sans/600.css";
 import "@fontsource/plus-jakarta-sans/700.css";
-import "@fontsource/plus-jakarta-sans/800.css";
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { ShipSprintLogo } from "@/components/brand/logo";
 import { SiteFooter } from "@/components/brand/site-footer";
 import { HowItWorksSection } from "@/components/marketing/how-it-works";
+import {
+  JsonLdScript,
+  buildPlatformEntityGraph,
+} from "@/components/seo/json-ld";
 import { unstable_cache } from "next/cache";
 import {
   fetchCatalogue,
@@ -17,7 +21,42 @@ import {
 import { fetchPlatformMetrics } from "@/lib/metrics";
 import { FREE_PLAN, formatPrice, PLAN_FEATURES, planForDisplay } from "@/lib/plans";
 import { yearlySavingPercent } from "@/types/billing";
-import { ArrowRight, Check, Star } from "lucide-react";
+import { ArrowRight, Check, Smartphone } from "lucide-react";
+
+export const revalidate = 300;
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+};
+
+const HOME_FAQS = [
+  {
+    q: "What is ShipSprint?",
+    a: "ShipSprint is a no-code app landing page builder for indie iOS and Android developers. You paste your App Store and Google Play links, upload screenshots and your app icon, and publish a mobile-first product page on a shipsprint.site subdomain or your own custom domain without writing frontend code.",
+  },
+  {
+    q: "How much does an app landing page cost on ShipSprint?",
+    a: "You can start on the Free plan at $0 forever, which includes 1 published landing page on a shipsprint.site subdomain. Paid plans start at $3.99/month (or $35.99/year) for Basic with 3 landing pages, a custom domain with automatic SSL, and 7-day analytics, or Pro for up to 10 pages and unlimited blog pages.",
+  },
+  {
+    q: "Does ShipSprint work for both iOS (App Store) and Android (Google Play)?",
+    a: "Yes. Every ShipSprint landing page supports both Apple App Store and Google Play Store links, official store badges, and direct QR codes. You can link one store at launch and add the second store link later without changing your layout.",
+  },
+  {
+    q: "Can I connect my own custom domain with automatic SSL?",
+    a: "Yes. On Basic and Pro plans, you can connect any custom domain such as myapp.com. ShipSprint provisions and renews Let's Encrypt TLS certificates automatically at the Caddy edge so your app landing page serves over HTTPS with no manual server setup.",
+  },
+  {
+    q: "Do Apple and Google require a privacy policy URL for mobile apps?",
+    a: "Yes. Both Apple App Store Connect and Google Play Console require a publicly accessible privacy policy URL before you can submit or update an app. Paid ShipSprint plans include hosted privacy policy and terms pages on your app domain so your store submission links stay in one place.",
+  },
+  {
+    q: "How is ShipSprint different from Carrd or Framer for app landing pages?",
+    a: "General website builders give you a blank canvas where you have to wire up device frames, store badges, legal pages, and analytics yourself. ShipSprint gives every app a conversion-focused layout built around iOS and Android downloads, with native store buttons, cookieless tap tracking, and automatic SSL built in.",
+  },
+] as const;
 
 /**
  * Prices come from the `products` table, not from literals in this file.
@@ -76,15 +115,47 @@ export default async function HomePage() {
   const { tiers, incomplete } = groupTiers(plans, products, planForDisplay);
   const pricingUnavailable = !catalogue.ok || incomplete.length > 0;
 
+  const schemaOffers: Record<string, unknown>[] = [
+    {
+      "@type": "Offer",
+      name: "Free",
+      price: "0",
+      priceCurrency: "USD",
+      url: "https://shipsprint.site/signup",
+    },
+    ...tiers.flatMap((tier) => {
+      if (!tier.monthly) return [];
+      return [
+        {
+          "@type": "Offer",
+          name: tier.plan.name,
+          price: (tier.monthly.price_cents / 100).toFixed(2),
+          priceCurrency: "USD",
+          url: tier.yearly
+            ? `https://shipsprint.site/signup?plan=${tier.yearly.id}`
+            : "https://shipsprint.site/signup",
+        },
+      ];
+    }),
+  ];
+
   return (
     <div className="min-h-screen bg-white font-sans text-[#131313] antialiased selection:bg-[#131313] selection:text-white dark:bg-zinc-950 dark:text-zinc-50 dark:selection:bg-zinc-50 dark:selection:text-zinc-950">
+      <JsonLdScript data={buildPlatformEntityGraph(schemaOffers)} />
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[500] focus:rounded-full focus:bg-[#131313] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Skip to content
+      </a>
+
       {/* N5 floating pill */}
       <div className="sticky top-0 z-[300] px-4 pt-4">
-        <header className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between gap-4 rounded-full border border-zinc-200 bg-white/90 py-2 pl-5 pr-2 shadow-[0_8px_24px_-12px_rgb(0,0,0,0.18)] backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/90">
-          <ShipSprintLogo href="/" size="sm" priority />
-          <nav aria-label="Primary" className="hidden items-center gap-6 text-[13px] font-medium text-[#505050] sm:flex dark:text-zinc-300">
+        <header className="mx-auto flex min-h-14 w-full max-w-3xl items-center justify-between gap-3 rounded-full border border-zinc-200 bg-white/95 py-1.5 pl-4 pr-2 shadow-[0_8px_24px_-12px_rgb(0,0,0,0.18)] sm:bg-white/90 sm:py-2 sm:pl-5 sm:backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/95 sm:dark:bg-zinc-900/90">
+          <ShipSprintLogo href="/" size="sm" />
+          <nav aria-label="Primary" className="hidden items-center gap-5 text-[13px] font-medium text-[#505050] sm:flex dark:text-zinc-300">
             <a href="#impacts" className="whitespace-nowrap transition-colors hover:text-[#131313] active:text-[#131313] dark:hover:text-white">
-              Impacts
+              Overview
             </a>
             <a href="#features" className="whitespace-nowrap transition-colors hover:text-[#131313] active:text-[#131313] dark:hover:text-white">
               Features
@@ -95,18 +166,21 @@ export default async function HomePage() {
             <a href="#pricing" className="whitespace-nowrap transition-colors hover:text-[#131313] active:text-[#131313] dark:hover:text-white">
               Pricing
             </a>
+            <a href="#faq" className="whitespace-nowrap transition-colors hover:text-[#131313] active:text-[#131313] dark:hover:text-white">
+              FAQ
+            </a>
           </nav>
-          <div className="flex items-center gap-2 leading-none">
+          <div className="flex items-center gap-1.5 leading-none sm:gap-2">
             <Link
               href="/login"
-              className="whitespace-nowrap rounded-full px-3.5 py-2 text-[13px] font-medium text-[#505050] transition-colors hover:text-[#131313] active:text-[#131313] dark:text-zinc-300 dark:hover:text-white"
+              className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium text-[#505050] transition-colors hover:text-[#131313] active:text-[#131313] sm:min-h-0 sm:py-2 dark:text-zinc-300 dark:hover:text-white"
             >
               Sign in
             </Link>
             <Link
               href="/signup"
               data-ml-goal="signup_click"
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#131313] px-4 py-2 text-[13px] font-medium text-white transition-colors hover:bg-black active:bg-black active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-white"
+              className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-full bg-[#131313] px-4 text-[13px] font-medium text-white transition-colors hover:bg-black active:bg-black active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55 sm:min-h-0 sm:py-2 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-white"
             >
               <span>Get started</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -115,6 +189,7 @@ export default async function HomePage() {
         </header>
       </div>
 
+      <main id="main">
       {/* Hero — full-bleed blue panel mirroring the reference: white promise
           copy left, iPhone proof right. Studied DNA: nexbit-temlis.webflow.io */}
       <section className="px-3 pt-4 sm:px-4">
@@ -122,14 +197,14 @@ export default async function HomePage() {
           className="relative overflow-hidden rounded-[2rem] text-white sm:rounded-[2.5rem]"
           style={{
             background:
-              "radial-gradient(ellipse at 82% 20%, rgba(56, 189, 248, 0.35) 0%, transparent 50%), radial-gradient(ellipse at 30% 80%, rgba(20, 100, 190, 0.4) 0%, transparent 55%), linear-gradient(135deg, #2488eb 0%, #1772e0 50%, #0d5bbd 100%)",
+              "radial-gradient(ellipse at 82% 20%, rgba(56, 189, 248, 0.35) 0%, transparent 50%), radial-gradient(ellipse at 30% 80%, rgba(20, 100, 190, 0.4) 0%, transparent 55%), linear-gradient(135deg, #1b73d1 0%, #1463c4 50%, #0b4fa6 100%)",
             boxShadow:
               "0 30px 60px -15px rgba(13, 86, 190, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.3)",
           }}
         >
           <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 px-6 pt-12 pb-14 sm:px-10 md:grid-cols-12 md:gap-8 md:pt-16 md:pb-20">
             <div className="md:col-span-6">
-              <p className="inline-flex items-center whitespace-nowrap rounded-full border border-white/30 bg-white/10 px-3.5 py-1.5 text-[11px] font-semibold tracking-widest uppercase backdrop-blur-md">
+              <p className="inline-flex items-center whitespace-nowrap rounded-full border border-white/35 bg-black/20 px-3.5 py-1.5 text-[11px] font-semibold tracking-widest uppercase">
                 Built for indie app makers
               </p>
               <h1 className="hero__display mt-6 font-display text-[clamp(2.75rem,5.5vw+0.5rem,4.5rem)] leading-[1.02] font-semibold tracking-[-0.03em] text-balance">
@@ -137,16 +212,16 @@ export default async function HomePage() {
                 <br />
                 Without the code.
               </h1>
-              <p className="mt-5 max-w-[50ch] text-base leading-relaxed text-white/90 sm:text-lg">
-                Set up and launch your App Store landing page in minutes.
-                Connect store links, preview on real device frames, and host
-                on your own domain without frontend code.
+              <p className="mt-5 max-w-[50ch] text-base leading-relaxed text-white sm:text-lg">
+                ShipSprint turns your App Store and Google Play links,
+                screenshots and app icon into a fast, mobile-first landing page.
+                Free to start, live in minutes.
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-3.5 leading-none">
                 <Link
                   href="/signup"
                   data-ml-goal="start_trial"
-                  className="inline-flex items-center gap-2.5 rounded-full bg-white py-2 pr-2 pl-6 text-[13px] font-semibold tracking-wider whitespace-nowrap text-[#131313] uppercase transition-all hover:bg-zinc-100 active:bg-zinc-200 active:scale-[0.98] shadow-lg shadow-black/10"
+                  className="inline-flex min-h-[44px] items-center gap-2.5 rounded-full bg-white py-2 pr-2 pl-6 text-[13px] font-semibold tracking-wider whitespace-nowrap text-[#131313] uppercase transition-all hover:bg-zinc-100 active:bg-zinc-200 active:scale-[0.98] shadow-lg shadow-black/10"
                 >
                   <span>Start building</span>
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#131313] text-white" aria-hidden="true">
@@ -155,19 +230,15 @@ export default async function HomePage() {
                 </Link>
                 <Link
                   href="#how"
-                  className="inline-flex items-center whitespace-nowrap rounded-full bg-black/25 px-6 py-3.5 text-[13px] font-semibold tracking-wider text-white uppercase backdrop-blur-md border border-white/20 transition-all hover:bg-black/35 active:scale-[0.98]"
+                  className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full bg-black/30 px-6 py-3.5 text-[13px] font-semibold tracking-wider text-white uppercase border border-white/25 transition-all hover:bg-black/40 active:scale-[0.98]"
                 >
                   <span>See How It Works</span>
                 </Link>
               </div>
-              <p className="mt-8 flex flex-wrap items-center gap-2.5 leading-tight sm:flex-nowrap" role="img" aria-label="Starred by indie makers">
-                <span className="flex items-center gap-1 shrink-0" aria-hidden="true">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Star key={i} className="h-4 w-4 fill-yellow-300 text-yellow-300" aria-hidden="true" />
-                  ))}
-                </span>
-                <span className="text-xs font-semibold tracking-wider uppercase text-white/95">
-                  Built for App Store launches
+              <p className="mt-8 flex flex-wrap items-center gap-2.5 leading-tight sm:flex-nowrap">
+                <Smartphone className="h-4 w-4 shrink-0 text-white" aria-hidden="true" />
+                <span className="text-xs font-semibold tracking-wider uppercase text-white">
+                  Built for iOS &amp; Android app launches
                 </span>
               </p>
             </div>
@@ -179,11 +250,11 @@ export default async function HomePage() {
                 <div className="relative z-10 w-[180px] rotate-[-1.5deg] translate-x-7 translate-y-2.5 opacity-95 transition-transform duration-500 hover:translate-x-9 hover:rotate-0 sm:w-[205px] sm:translate-x-10 sm:translate-y-3 lg:w-[220px]">
                   <Image
                     src="/shipsprint-phone-mockup.png"
-                    alt="ShipSprint mobile app landing page builder on iPhone"
+                    alt="ShipSprint mobile app landing page preview on iPhone"
                     width={458}
                     height={950}
+                    sizes="(max-width: 640px) 180px, (max-width: 1024px) 205px, 220px"
                     className="h-auto w-full drop-shadow-[0_20px_40px_rgba(0,0,0,0.32)]"
-                    priority
                   />
                 </div>
 
@@ -194,8 +265,11 @@ export default async function HomePage() {
                     alt="iPhone mockup displaying the ShipSprint mobile landing page with App Store and Google Play download buttons"
                     width={458}
                     height={950}
+                    sizes="(max-width: 640px) 190px, (max-width: 1024px) 218px, 235px"
                     className="h-auto w-full drop-shadow-[0_28px_56px_rgba(0,0,0,0.48)]"
                     priority
+                    fetchPriority="high"
+                    decoding="sync"
                   />
                 </div>
               </div>
@@ -218,88 +292,82 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Impacts — F1 Bento mosaic (mirrors reference shape, ShipSprint copy) */}
+      {/* Why ShipSprint — honest capability & architecture bento (zero unverified claims) */}
       <section id="impacts" className="mx-auto w-full max-w-6xl scroll-mt-24 px-4 py-16 sm:px-6 md:py-24 lg:px-8">
         <div className="section__head block">
           <p className="inline-flex rounded-full border border-zinc-200 bg-white px-3 py-1 text-[11px] font-semibold tracking-widest whitespace-nowrap text-[#505050] uppercase dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
-            Our impacts
+            Why ShipSprint
           </p>
         </div>
         <div className="mt-4 grid grid-cols-1 gap-8 md:grid-cols-7">
           <h2 className="section__title font-display text-4xl font-semibold tracking-tight text-balance sm:text-5xl md:col-span-4">
-            Real results.
+            Built for launch day.
             <br />
-            Real impact.
+            Ready in minutes.
           </h2>
           <p className="max-w-[52ch] self-end text-sm leading-relaxed text-[#505050] md:col-span-3 dark:text-zinc-300">
-            See how indie makers turn visitors into installs. From faster
-            launches to calmer workflows, ShipSprint helps you ship more —
-            every single day.
+            Turn your App Store and Google Play store links, screenshots, and
+            privacy pages into a focused mobile landing page without maintaining
+            custom frontend code.
           </p>
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {/* Avatar trust tile */}
+          {/* Dual-store capability tile */}
           <div className="flex min-w-0 flex-col justify-between rounded-3xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
-            <div className="flex items-center gap-3">
-              <div className="flex -space-x-2" aria-hidden="true">
-                {["ZH", "FF", "SA"].map((t) => (
-                  <span key={t} className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-[#f7f7f7] text-[11px] font-semibold text-[#262424] dark:border-zinc-950 dark:bg-zinc-800 dark:text-zinc-200">
-                    {t}
-                  </span>
-                ))}
-              </div>
-              <p className="text-[11px] font-semibold tracking-widest whitespace-nowrap text-[#505050] uppercase dark:text-zinc-400">
-                Trusted by indie makers
-              </p>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full border border-zinc-200 bg-[#f7f7f7] px-2.5 py-1 text-[11px] font-semibold tracking-wider text-[#262424] uppercase dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+                App Store
+              </span>
+              <span className="rounded-full border border-zinc-200 bg-[#f7f7f7] px-2.5 py-1 text-[11px] font-semibold tracking-wider text-[#262424] uppercase dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+                Google Play
+              </span>
             </div>
             <div className="mt-8">
               <p className="max-w-[52ch] text-[15px] leading-relaxed font-medium">
-                Our platform helps you stay focused, meet launch day, and
-                achieve more with every release.
+                Both stores get equal billing with direct download buttons,
+                device previews, and QR codes on one responsive page.
               </p>
-              <p className="mt-6 font-display text-5xl font-semibold tracking-tight">
-                {metrics.publishedSites}
-                <span className="text-[#505050] dark:text-zinc-500">+</span>
+              <p className="mt-6 font-display text-4xl font-semibold tracking-tight">
+                iOS + Android
               </p>
               <p className="mt-2 text-[13px] text-[#505050] dark:text-zinc-400">
-                Live app landing pages published worldwide
+                Dual-store launch layout included
               </p>
             </div>
           </div>
 
-          {/* Tall dark rating tile */}
+          {/* Tall dark free-tier & cookieless tap tracking tile */}
           <div className="flex min-w-0 flex-col justify-between rounded-3xl bg-[#131313] p-6 text-white sm:row-span-2 dark:bg-zinc-900">
             <p className="max-w-[52ch] text-[15px] leading-relaxed font-medium text-zinc-100">
-              Every page published, every install tracked — our numbers reflect
-              real progress made by real makers like you.
+              Publish free on a shipsprint.site subdomain, and see which visits
+              tap your store buttons — zero tracking cookies or banners needed
+              on your app page.
             </p>
             <div className="mt-10">
               <p className="font-display text-5xl font-semibold tracking-tight">
-                {metrics.makerRating.toFixed(1)}
-                <span className="text-zinc-500">/5</span>
+                $0
+                <span className="text-2xl text-zinc-400"> / start</span>
               </p>
-              <div className="mt-3 flex items-center gap-1" role="img" aria-label={`Average indie maker rating: ${metrics.makerRating} out of 5 stars`}>
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <Star key={i} className="h-4 w-4 fill-yellow-400 text-yellow-400" aria-hidden="true" />
-                ))}
-              </div>
+              <p className="mt-3 text-xs font-semibold tracking-wider text-zinc-300 uppercase">
+                Cookieless store tap tracking
+              </p>
               <p className="mt-2 text-[13px] text-zinc-400">
-                Average indie maker rating across launches
+                Free forever for 1 app page; upgrade only when you want a custom domain
               </p>
             </div>
           </div>
 
-          {/* Uptime tile */}
+          {/* Uptime target tile */}
           <div className="flex min-w-0 flex-col justify-between rounded-3xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
             <p className="max-w-[52ch] text-[15px] leading-relaxed font-medium">
-              Our platform is built to deliver measurable results — from
-              quicker launches to stronger install conversion.
+              Every subdomain and custom domain is served behind automated
+              Let&apos;s Encrypt TLS and edge reverse-proxy routing.
             </p>
             <div className="mt-8">
               <p className="font-display text-5xl font-semibold tracking-tight">{metrics.uptimePercent}%</p>
               <p className="mt-2 text-[13px] text-[#505050] dark:text-zinc-400">
-                Uptime SLA via Caddy edge &amp; automated TLS
+                Uptime target via Caddy edge &amp; automated TLS
               </p>
             </div>
           </div>
@@ -310,7 +378,7 @@ export default async function HomePage() {
               ⚡
             </span>
             <div className="min-w-0">
-              <p className="text-sm font-semibold whitespace-nowrap">&lt; {metrics.launchSpeedMinutes} min launch time</p>
+              <p className="text-sm font-semibold whitespace-nowrap">&lt; {metrics.launchSpeedMinutes} min setup</p>
               <p className="mt-0.5 text-[13px] text-[#505050] dark:text-zinc-400">
                 From app name to live custom domain
               </p>
@@ -490,8 +558,8 @@ export default async function HomePage() {
                         {typeof value === "number"
                           ? `${feature.label} (${value})`
                           : typeof value === "string"
-                          ? value
-                          : feature.label}
+                            ? value
+                            : feature.label}
                       </span>
                     </li>
                   );
@@ -516,9 +584,9 @@ export default async function HomePage() {
             const savingPercent =
               tier.monthly && tier.yearly
                 ? yearlySavingPercent(
-                    tier.monthly.price_cents,
-                    tier.yearly.price_cents
-                  )
+                  tier.monthly.price_cents,
+                  tier.yearly.price_cents
+                )
                 : 0;
             return (
               <div
@@ -553,11 +621,10 @@ export default async function HomePage() {
                     </>
                   ) : (
                     <p
-                      className={`mt-2 rounded-xl border px-3 py-2 text-xs ${
-                        isPro
-                          ? "border-zinc-700 bg-zinc-900 text-zinc-300"
-                          : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
-                      }`}
+                      className={`mt-2 rounded-xl border px-3 py-2 text-xs ${isPro
+                        ? "border-zinc-700 bg-zinc-900 text-zinc-300"
+                        : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+                        }`}
                     >
                       Price temporarily unavailable. You can still create an
                       account and choose a plan after signing in.
@@ -582,8 +649,8 @@ export default async function HomePage() {
                             {typeof value === "number"
                               ? `${feature.label} (${value})`
                               : typeof value === "string"
-                              ? value
-                              : feature.label}
+                                ? value
+                                : feature.label}
                           </span>
                         </li>
                       );
@@ -609,6 +676,41 @@ export default async function HomePage() {
           })}
         </div>
       </section>
+
+      {/* FAQ — AEO extractable Q&A block */}
+      <section id="faq" className="mx-auto w-full max-w-6xl scroll-mt-24 border-t border-zinc-200 px-4 py-16 sm:px-6 md:py-24 lg:px-8 dark:border-zinc-800">
+        <div className="block max-w-2xl">
+          <p className="inline-flex rounded-full border border-zinc-200 bg-white px-3 py-1 text-[11px] font-semibold tracking-widest whitespace-nowrap text-[#505050] uppercase dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
+            FAQ
+          </p>
+          <h2 className="section__title mt-4 font-display text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+            Common questions before you launch.
+          </h2>
+          <p className="mt-3 max-w-[60ch] text-sm text-[#505050] sm:text-base dark:text-zinc-300">
+            Clear answers about pricing, iOS and Android support, custom domains,
+            and app store submission links.
+          </p>
+        </div>
+
+        <dl className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
+          {HOME_FAQS.map((item) => (
+            <div
+              key={item.q}
+              className="rounded-3xl border border-zinc-200 bg-[#f7f7f7] p-6 dark:border-zinc-800 dark:bg-zinc-900/40"
+            >
+              <dt>
+                <h3 className="text-base font-semibold tracking-tight text-[#131313] dark:text-zinc-50">
+                  {item.q}
+                </h3>
+              </dt>
+              <dd className="mt-2.5 text-sm leading-relaxed text-[#505050] dark:text-zinc-300">
+                {item.a}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      </main>
 
       {/* Ft5 Statement — shared SiteFooter (giant wordmark + office) */}
       <SiteFooter />

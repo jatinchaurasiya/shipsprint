@@ -30,6 +30,26 @@ function needsAuth(pathname: string) {
   );
 }
 
+/** Dynamic app/auth paths on the platform host that require strict per-request nonce CSP. */
+function requiresNonceCsp(pathname: string): boolean {
+  return (
+    pathname === "/login" ||
+    pathname.startsWith("/login/") ||
+    pathname === "/signup" ||
+    pathname.startsWith("/signup/") ||
+    pathname === "/forgot-password" ||
+    pathname.startsWith("/forgot-password/") ||
+    pathname === "/reset-password" ||
+    pathname.startsWith("/reset-password/") ||
+    pathname === "/auth" ||
+    pathname.startsWith("/auth/") ||
+    pathname === "/dashboard" ||
+    pathname.startsWith("/dashboard/") ||
+    pathname === "/site" ||
+    pathname.startsWith("/site/")
+  );
+}
+
 /** Non-HTML endpoints that never render React pages or require script nonces. */
 function isNonHtmlPath(pathname: string): boolean {
   return (
@@ -107,6 +127,19 @@ export async function proxy(request: NextRequest) {
   // App host non-HTML endpoints (APIs, uploads, robots/sitemaps/llms.txt).
   if (isNonHtmlPath(pathname)) {
     return NextResponse.next();
+  }
+
+  // Public marketing pages (/, /imprint, /privacy, /terms, /pricing, /blog, etc.)
+  // stay statically cacheable (ISR) by using a static CSP without per-request
+  // nonces, while auth, dashboard, and customer preview routes keep strict nonces.
+  if (!requiresNonceCsp(pathname)) {
+    const csp = buildCsp("marketing-static", {
+      isDev: process.env.NODE_ENV === "development",
+      supabaseOrigin: process.env.NEXT_PUBLIC_SUPABASE_URL ?? null,
+    });
+    const response = NextResponse.next();
+    response.headers.set("Content-Security-Policy", csp);
+    return response;
   }
 
   // Customer site previews rendered on the platform host (/site/<slug>) also

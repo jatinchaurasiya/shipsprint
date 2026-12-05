@@ -159,9 +159,10 @@ export function HowItWorksSection() {
           <h2 className="section__title mt-4 font-display text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
             Live in 3 simple steps.
           </h2>
-          <p className="mt-4 max-w-[54ch] text-sm leading-relaxed text-[#505050] sm:text-base dark:text-zinc-300">
-            Every app gets the same focused ShipSprint layout. Name your app,
-            fill in your details, and publish to your domain.
+          <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-[#505050] sm:text-base dark:text-zinc-300">
+            ShipSprint gives every app the same conversion-focused layout. You
+            customize the hero, screenshots, store links, colors and sections —
+            tuned for app launches on your domain.
           </p>
         </div>
 

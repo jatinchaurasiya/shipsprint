@@ -3,11 +3,15 @@ import { ShipSprintLogo } from "@/components/brand/logo";
 import { ArrowLeft, Building2 } from "lucide-react";
 import type { Metadata } from "next";
 import { CONTACT_MAILTO, LEGAL_ENTITY } from "@/lib/legal-entity";
+import { JsonLdScript, buildBreadcrumbJsonLd } from "@/components/seo/json-ld";
 
 export const metadata: Metadata = {
   title: "Imprint / Legal Notice — ShipSprint",
   description:
-    "Provider identification, contact details, and copyright notice procedure for ShipSprint.",
+    "Legal provider details: operator identity, country, contact emails and copyright notice procedure.",
+  alternates: {
+    canonical: "/imprint",
+  },
 };
 
 const linkClass =
@@ -16,10 +20,16 @@ const linkClass =
 export default function ImprintPage() {
   return (
     <div className="min-h-screen bg-[#fafafa] dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900 font-sans">
+      <JsonLdScript
+        data={buildBreadcrumbJsonLd([
+          { name: "Home", url: `${LEGAL_ENTITY.website}/` },
+          { name: "Imprint / Legal Notice", url: `${LEGAL_ENTITY.website}/imprint` },
+        ])}
+      />
       {/* Header */}
       <header className="sticky top-0 z-50 w-full border-b border-zinc-200/60 dark:border-zinc-800/60 bg-white/70 dark:bg-zinc-950/70 backdrop-blur-xl">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <ShipSprintLogo href="/" size="sm" priority />
+          <ShipSprintLogo href="/" size="sm" />
 
           <Link
             href="/"

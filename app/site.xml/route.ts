@@ -1,16 +1,31 @@
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 import { NextResponse, type NextRequest } from "next/server";
+import { classifyHost } from "@/lib/host";
 import { requestHost, resolveSitemapEntries, formatSitemapXml } from "@/lib/sitemap";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Route handler for /site.xml to support Google Search Crawler and other tools
- * requesting site.xml directly. Produces valid XML with Sitemaps.org and Google Image
- * namespaces and correct caching directives.
+ * Route handler for /site.xml.
+ * On the root platform host, permanently consolidates to /sitemap.xml to avoid
+ * duplicate sitemap indexing. On customer hosts, produces valid XML with
+ * Sitemaps.org and Google Image namespaces.
  */
 export async function GET(request: NextRequest) {
   const host = requestHost(request.headers);
+  const classified = classifyHost(host);
+
+  if (classified.kind === "app") {
+    const rootDomain = (
+      process.env.ROOT_DOMAIN ||
+      process.env.NEXT_PUBLIC_ROOT_DOMAIN ||
+      "shipsprint.site"
+    )
+      .toLowerCase()
+      .split(":")[0]!;
+    return NextResponse.redirect(`https://${rootDomain}/sitemap.xml`, 301);
+  }
+
   const entries = await resolveSitemapEntries(host);
   const xml = formatSitemapXml(entries);
 

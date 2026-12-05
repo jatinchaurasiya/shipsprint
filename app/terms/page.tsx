@@ -3,11 +3,15 @@ import { ShipSprintLogo } from "@/components/brand/logo";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import { CONTACT_MAILTO, LEGAL_ENTITY } from "@/lib/legal-entity";
+import { JsonLdScript, buildBreadcrumbJsonLd } from "@/components/seo/json-ld";
 
 export const metadata: Metadata = {
   title: "Terms of Service — ShipSprint",
   description:
-    "Terms governing use of the ShipSprint landing-page platform, including billing, content rules, copyright complaints, suspension appeals, and governing law.",
+    "The rules for using our landing-page platform: billing, content rules, copyright complaints, suspension appeals and governing law.",
+  alternates: {
+    canonical: "/terms",
+  },
 };
 
 const linkClass = "text-blue-600 dark:text-blue-400 hover:underline";
@@ -15,10 +19,16 @@ const linkClass = "text-blue-600 dark:text-blue-400 hover:underline";
 export default function TermsPage() {
   return (
     <div className="min-h-screen bg-[#fafafa] dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900 font-sans">
+      <JsonLdScript
+        data={buildBreadcrumbJsonLd([
+          { name: "Home", url: `${LEGAL_ENTITY.website}/` },
+          { name: "Terms of Service", url: `${LEGAL_ENTITY.website}/terms` },
+        ])}
+      />
       {/* Header */}
       <header className="sticky top-0 z-50 w-full border-b border-zinc-200/60 dark:border-zinc-800/60 bg-white/70 dark:bg-zinc-950/70 backdrop-blur-xl">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <ShipSprintLogo href="/" size="sm" priority />
+          <ShipSprintLogo href="/" size="sm" />
 
           <Link
             href="/"

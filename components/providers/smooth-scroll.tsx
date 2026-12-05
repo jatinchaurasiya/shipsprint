@@ -23,7 +23,8 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
     if (
       !isMarketingPath(pathname) ||
       !isMarketingHost(window.location.hostname, rootDomain) ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      window.matchMedia("(pointer: coarse)").matches
     ) {
       return;
     }

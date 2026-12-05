@@ -151,13 +151,12 @@ export function AnalyticsConsent({ nonce }: { nonce?: string }) {
         <div
           role="dialog"
           aria-label="Analytics consent"
-          className="fixed inset-x-0 bottom-0 z-[400] border-t border-zinc-200 bg-white/95 p-4 shadow-[0_-8px_24px_-12px_rgb(0,0,0,0.18)] backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-950/95"
+          className="fixed inset-x-0 bottom-0 z-[400] border-t border-zinc-200 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_-12px_rgb(0,0,0,0.18)] sm:p-4 sm:backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-950/95"
         >
-          <div className="mx-auto flex max-w-3xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+          <div className="mx-auto flex max-w-3xl flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+            <p className="text-[11px] leading-snug text-zinc-600 sm:text-xs sm:leading-relaxed dark:text-zinc-400">
               We use privacy-friendly analytics (Google Tag Manager and
-              Minilytics) to understand how our marketing site is used. They
-              are off until you accept. Read our{" "}
+              Minilytics) to understand marketing traffic. Off until you accept.{" "}
               <a
                 href="/privacy"
                 className="font-medium text-zinc-900 underline dark:text-zinc-100"
@@ -170,14 +169,14 @@ export function AnalyticsConsent({ nonce }: { nonce?: string }) {
               <button
                 type="button"
                 onClick={() => choose("denied")}
-                className="rounded-full border border-zinc-300 bg-white px-4 py-2 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                className="min-h-[40px] rounded-full border border-zinc-300 bg-white px-4 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
                 Reject
               </button>
               <button
                 type="button"
                 onClick={() => choose("granted")}
-                className="rounded-full bg-zinc-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-black dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-white"
+                className="min-h-[40px] rounded-full bg-zinc-900 px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-black dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-white"
               >
                 Accept
               </button>

@@ -212,7 +212,7 @@ describe("Sitemap route resolution", () => {
 
     const entries = await resolveSitemapEntries("shipsprint.site");
 
-    expect(entries.some((e) => e.url === "https://shipsprint.site")).toBe(true);
+    expect(entries.some((e) => e.url === "https://shipsprint.site/")).toBe(true);
     expect(entries.some((e) => e.url === "https://shipsprint.site/privacy")).toBe(true);
     expect(entries.some((e) => e.url === "https://shipsprint.site/terms")).toBe(true);
     expect(entries.some((e) => e.url === "https://shipsprint.site/imprint")).toBe(true);

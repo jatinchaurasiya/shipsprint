@@ -345,31 +345,34 @@ describe("proxy()", () => {
       expect(updateSessionMock).not.toHaveBeenCalled();
     });
 
-    it("attaches a unique per-request nonce CSP header to marketing, signup, dashboard, and customer surfaces", async () => {
-      updateSessionMock.mockResolvedValue({
-        supabaseResponse: NextResponse.next(),
-        user: null,
-      });
+    it("attaches static CSP to cacheable marketing pages and unique per-request nonce CSP to auth, dashboard, and customer surfaces", async () => {
+      updateSessionMock.mockImplementation(() =>
+        Promise.resolve({
+          supabaseResponse: NextResponse.next(),
+          user: null,
+        })
+      );
       const { proxy } = await loadProxy({
         ...env,
         NEXT_PUBLIC_SUPABASE_URL: "https://proj.supabase.co",
       });
 
-      const homeRes1 = await proxy(publicRequest("https://shipsprint.site/", "shipsprint.site"));
-      const homeRes2 = await proxy(publicRequest("https://shipsprint.site/", "shipsprint.site"));
-      const csp1 = homeRes1.headers.get("content-security-policy") ?? "";
-      const csp2 = homeRes2.headers.get("content-security-policy") ?? "";
+      const homeRes = await proxy(publicRequest("https://shipsprint.site/", "shipsprint.site"));
+      const homeCsp = homeRes.headers.get("content-security-policy") ?? "";
 
-      expect(csp1).toContain("'nonce-");
-      expect(csp1).toContain("'strict-dynamic'");
-      expect(csp1).toContain("https://proj.supabase.co");
-      expect(csp1).not.toBe(csp2);
+      expect(homeCsp).toContain("script-src 'self' 'unsafe-inline'");
+      expect(homeCsp).toContain("https://proj.supabase.co");
+      expect(homeCsp).not.toContain("'nonce-");
 
       const signupRes = await proxy(brokenRequest("/signup", "shipsprint.site"));
+      const signupRes2 = await proxy(brokenRequest("/signup", "shipsprint.site"));
       const signupCsp = signupRes.headers.get("content-security-policy") ?? "";
+      const signupCsp2 = signupRes2.headers.get("content-security-policy") ?? "";
       expect(signupCsp).toContain("'nonce-");
+      expect(signupCsp).toContain("'strict-dynamic'");
       expect(signupCsp).toContain("https://proj.supabase.co");
-      expect(updateSessionMock).toHaveBeenCalledTimes(1);
+      expect(signupCsp).not.toBe(signupCsp2);
+      expect(updateSessionMock).toHaveBeenCalledTimes(2);
       const forwardedHeaders = updateSessionMock.mock.calls[0]?.[1] as Headers | undefined;
       expect(forwardedHeaders?.get("x-nonce")).toBeTruthy();
       expect(forwardedHeaders?.get("content-security-policy")).toBe(signupCsp);

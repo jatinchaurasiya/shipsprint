@@ -1,0 +1,128 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { buildPlatformEntityGraph } from "@/components/seo/json-ld";
+import { auditCopy } from "@/lib/slop-detector";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: vi.fn(),
+}));
+vi.mock("@/lib/site-lookup", () => ({
+  resolvePublicSite: vi.fn(),
+}));
+
+const ROOT = process.cwd();
+const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
+
+describe("Root Production SEO / AEO / GEO Guards", () => {
+  const prevRootDomain = process.env.ROOT_DOMAIN;
+  const prevPublicRootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN;
+
+  beforeEach(() => {
+    process.env.ROOT_DOMAIN = "shipsprint.site";
+    process.env.NEXT_PUBLIC_ROOT_DOMAIN = "shipsprint.site";
+    vi.resetModules();
+  });
+
+  afterEach(() => {
+    if (prevRootDomain === undefined) delete process.env.ROOT_DOMAIN;
+    else process.env.ROOT_DOMAIN = prevRootDomain;
+    if (prevPublicRootDomain === undefined) delete process.env.NEXT_PUBLIC_ROOT_DOMAIN;
+    else process.env.NEXT_PUBLIC_ROOT_DOMAIN = prevPublicRootDomain;
+  });
+
+  it("auth route layouts set noindex, follow, unique titles, and canonicals", () => {
+    for (const path of [
+      "app/(auth)/login/layout.tsx",
+      "app/(auth)/signup/layout.tsx",
+      "app/(auth)/forgot-password/layout.tsx",
+      "app/(auth)/reset-password/layout.tsx",
+    ]) {
+      const src = read(path);
+      expect(src, path).toContain("index: false");
+      expect(src, path).toContain("follow: true");
+      expect(src, path).toContain("canonical:");
+    }
+  });
+
+  it("homepage sets ISR revalidate, self-canonical, main landmark, skip link, and removes unbacked stats", () => {
+    const pageSrc = read("app/page.tsx");
+    expect(pageSrc).toContain("export const revalidate = 300");
+    expect(pageSrc).toContain('canonical: "/"');
+    expect(pageSrc).toContain('<main id="main">');
+    expect(pageSrc).toContain('href="#main"');
+    expect(pageSrc).toContain('fetchPriority="high"');
+    expect(pageSrc).not.toContain('<ShipSprintLogo href="/" size="sm" priority');
+    expect(pageSrc).not.toContain("Uptime SLA");
+    expect(pageSrc).not.toContain("every install tracked");
+    expect(pageSrc).not.toContain("Average indie maker rating");
+    expect(pageSrc).not.toContain('"ZH"');
+  });
+
+  it("/robots.txt serves one sitemap and Content-Signal allowing search and training", async () => {
+    const { GET: getRobots } = await import("@/app/robots.txt/route");
+    const req = new Request("https://shipsprint.site/robots.txt", {
+      headers: { host: "shipsprint.site" },
+    });
+    const res = await getRobots(req as any);
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain("Sitemap: https://shipsprint.site/sitemap.xml");
+    expect(body).not.toContain("site.xml");
+    expect(body).toContain("Content-Signal: search=yes, ai-input=yes, ai-train=yes");
+  });
+
+  it("/site.xml redirects 301 to /sitemap.xml on the platform host", async () => {
+    const { GET: getSiteXml } = await import("@/app/site.xml/route");
+    const req = new Request("https://shipsprint.site/site.xml", {
+      headers: { host: "shipsprint.site" },
+    });
+    const res = await getSiteXml(req as any);
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("https://shipsprint.site/sitemap.xml");
+  });
+
+  it("/llms.txt returns 200 text/plain with entity summary on root domain", async () => {
+    const { GET: getLlms } = await import("@/app/llms.txt/route");
+    const req = new Request("https://shipsprint.site/llms.txt", {
+      headers: { host: "shipsprint.site" },
+    });
+    const res = await getLlms(req as any);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/plain");
+    const body = await res.text();
+    expect(body).toContain("# ShipSprint");
+    expect(body).toContain("Jatin Chaurasiya");
+    expect(body).toContain("https://shipsprint.site/");
+  });
+
+  it("static platform sitemap entries emit deterministic lastModified across calls", async () => {
+    const { resolveSitemapEntries } = await import("@/lib/sitemap");
+    const first = await resolveSitemapEntries("shipsprint.site");
+    await new Promise((r) => setTimeout(r, 15));
+    const second = await resolveSitemapEntries("shipsprint.site");
+    const firstHome = first.find((e) => e.url === "https://shipsprint.site/");
+    const secondHome = second.find((e) => e.url === "https://shipsprint.site/");
+    expect(firstHome?.lastModified).toEqual(secondHome?.lastModified);
+  });
+
+  it("JSON-LD entity graph links Organization, WebSite, and SoftwareApplication without fake ratings", () => {
+    const graph = buildPlatformEntityGraph([
+      { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD" },
+    ]) as { "@graph": Array<Record<string, unknown>> };
+    const types = graph["@graph"].map((n) => n["@type"]);
+    expect(types).toContain("Organization");
+    expect(types).toContain("WebSite");
+    expect(types).toContain("SoftwareApplication");
+    const serialized = JSON.stringify(graph);
+    expect(serialized).toContain("https://shipsprint.site/#organization");
+    expect(serialized).not.toContain("aggregateRating");
+  });
+
+  it("root metadata copy passes slop quality check", () => {
+    const heroCopy =
+      "ShipSprint turns your App Store and Google Play links, screenshots and app icon into a fast, mobile-first landing page. Free to start, live in minutes.";
+    expect(auditCopy(heroCopy).isClean).toBe(true);
+  });
+});

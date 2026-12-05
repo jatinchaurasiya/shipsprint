@@ -112,6 +112,9 @@ export function SiteFooter() {
               <Link href="/#pricing" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
                 Pricing
               </Link>
+              <Link href="/#faq" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
+                FAQ
+              </Link>
               <Link href="/terms" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
                 Terms
               </Link>

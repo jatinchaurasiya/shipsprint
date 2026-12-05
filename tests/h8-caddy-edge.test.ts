@@ -82,32 +82,34 @@ describe("H8 — proxy.ts and Caddyfile CSP boundary", () => {
   const caddy = read("infra/Caddyfile");
   const proxySrc = read("proxy.ts");
   const layoutSrc = read("app/layout.tsx");
+  const authLayoutSrc = read("app/(auth)/layout.tsx");
 
   it("Caddyfile does not emit a conflicting static Content-Security-Policy header", () => {
     expect(caddy).not.toMatch(/^\s*header\s+Content-Security-Policy\b/m);
   });
 
-  it("Caddyfile excludes immutable static assets, images, and uploads from no_cache", () => {
+  it("Caddyfile enforces no_cache on auth/dashboard/API routes while excluding static assets and public marketing pages", () => {
     const noCacheBlock = caddy.match(/\(no_cache\)\s*\{[\s\S]*?\n\}/);
     expect(noCacheBlock, "no_cache snippet must exist").not.toBeNull();
     const snippet = noCacheBlock![0];
     expect(snippet).toMatch(/@dynamic\s+not\s+path\s+[^\n]*\/_next\/static\/\*/);
     expect(snippet).toMatch(/@dynamic\s+not\s+path\s+[^\n]*\/_next\/image\*/);
     expect(snippet).toMatch(/@dynamic\s+not\s+path\s+[^\n]*\/uploads\/\*/);
+    expect(snippet).toMatch(/@dynamic\s+not\s+path\s+[^\n]*\s\/\s[^\n]*\/imprint/);
     expect(snippet).toMatch(/header\s+@dynamic\s+Cache-Control\s+"no-store,\s*no-cache,\s*must-revalidate"/);
   });
 
-  it("proxy.ts injects per-request x-nonce and Content-Security-Policy via buildCsp", () => {
+  it("proxy.ts injects per-request x-nonce and Content-Security-Policy via buildCsp for dynamic surfaces", () => {
     expect(proxySrc).toContain("generateCspNonce");
     expect(proxySrc).toContain("buildCsp");
     expect(proxySrc).toContain('"x-nonce"');
     expect(proxySrc).toContain('"Content-Security-Policy"');
   });
 
-  it("RootLayout reads x-nonce dynamically and passes it to AnalyticsConsent", () => {
-    expect(layoutSrc).toContain("headers()");
-    expect(layoutSrc).toContain('"x-nonce"');
-    expect(layoutSrc).toContain("<AnalyticsConsent nonce={nonce}");
+  it("RootLayout stays ISR-friendly while AuthLayout opts auth routes into dynamic nonce rendering", () => {
+    expect(layoutSrc).not.toContain("headers()");
+    expect(layoutSrc).toContain("<AnalyticsConsent");
+    expect(authLayoutSrc).toContain("headers()");
   });
 });
 
