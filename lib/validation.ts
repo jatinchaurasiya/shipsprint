@@ -503,6 +503,11 @@ export type ValidatedSubscribe = z.infer<typeof subscribeSchema>;
 
 /** Flattens Zod issues into a single client-safe message. */
 export function firstIssue(error: z.ZodError): string {
-  return error.issues[0]?.message ?? "Invalid request body";
+  const issue = error.issues[0];
+  if (!issue) return "Invalid request body";
+  // Include the field path: "Too big: expected string to have <=200 characters"
+  // alone is opaque (M2g). "hero.header: Too big..." names the field.
+  const path = issue.path.join(".");
+  return path ? `${path}: ${issue.message}` : issue.message;
 }
 

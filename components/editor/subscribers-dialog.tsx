@@ -1,7 +1,7 @@
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import type { SiteSubscriber } from "@/types/database";
 import {
   Users,
@@ -39,6 +39,14 @@ export function SubscribersDialog({
   const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
+  // M2d: keep the latest callback in a ref. Putting `onCountChange` in the
+  // effect deps refetched the list on every parent render (the parent used to
+  // pass an inline arrow), which was a network loop while the dialog was open.
+  const onCountChangeRef = useRef(onCountChange);
+  useEffect(() => {
+    onCountChangeRef.current = onCountChange;
+  }, [onCountChange]);
+
   useEffect(() => {
     if (!isOpen || !siteId) return;
     let cancelled = false;
@@ -54,7 +62,8 @@ export function SubscribersDialog({
         if (!cancelled) {
           const list = (data.subscribers as SiteSubscriber[]) || [];
           setSubscribers(list);
-          onCountChange?.(list.length);
+          setError(null);
+          onCountChangeRef.current?.(list.length);
         }
       } catch (err) {
         if (!cancelled) {
@@ -73,7 +82,7 @@ export function SubscribersDialog({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, siteId, onCountChange]);
+  }, [isOpen, siteId]);
 
   // Keyboard accessibility: ESC key to close
   useEffect(() => {

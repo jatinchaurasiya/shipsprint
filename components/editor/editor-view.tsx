@@ -1,13 +1,18 @@
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { ShipSprintLogo } from "@/components/brand/logo";
 import { useRouter } from "next/navigation";
 import { EditorPanel } from "./editor-panel";
 import { LivePreview } from "./live-preview";
 import type { Site, SiteContent, SiteStatus, Plan } from "@/types/database";
+import {
+  MAX_CONTENT_BYTES,
+  firstIssue,
+  siteContentSchema,
+} from "@/lib/validation";
 import {
   ArrowLeft,
   Save,
@@ -101,22 +106,87 @@ export function EditorView({ site, plan }: EditorViewProps) {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isDirty]);
 
+  const confirmDiscard = useCallback(() => {
+    if (!isDirty) return true;
+    return window.confirm(
+      "You have unsaved changes. Leaving now will discard your recent edits. Are you sure?"
+    );
+  }, [isDirty]);
+
+  // M2a: guard every in-app link (the logo used to bypass the guard).
+  const handleGuardedNav = useCallback(
+    (e: React.MouseEvent) => {
+      if (!confirmDiscard()) e.preventDefault();
+    },
+    [confirmDiscard]
+  );
+
+  // M2a: guard browser back/forward. A sentinel history entry keeps the first
+  // Back press on this page so the user gets the confirmation instead of
+  // silently losing edits.
+  const isDirtyRef = useRef(isDirty);
+  useEffect(() => {
+    isDirtyRef.current = isDirty;
+  }, [isDirty]);
+  const sentinelPushedRef = useRef(false);
+  useEffect(() => {
+    if (sentinelPushedRef.current) return;
+    sentinelPushedRef.current = true;
+    // Preserve Next's history state: overwriting it with null breaks the
+    // router's own back/forward bookkeeping.
+    window.history.pushState(window.history.state, "", window.location.href);
+
+    const onPopState = () => {
+      if (
+        !isDirtyRef.current ||
+        window.confirm(
+          "You have unsaved changes. Leaving now will discard your recent edits. Are you sure?"
+        )
+      ) {
+        window.removeEventListener("popstate", onPopState);
+        window.history.back();
+      } else {
+        window.history.pushState(window.history.state, "", window.location.href);
+      }
+    };
+
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
   // Back to dashboard confirmation guard
   const handleBackToDashboard = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    if (isDirty) {
-      const confirmLeave = window.confirm(
-        "You have unsaved changes. Leaving now will discard your recent edits. Are you sure?"
-      );
-      if (!confirmLeave) {
-        e.preventDefault();
-      }
-    }
+    if (!confirmDiscard()) e.preventDefault();
   };
+
+  // M2a: the save race. The snapshot that was sent is compared with the latest
+  // content when the request resolves; if the user edited while it was in
+  // flight, the editor stays dirty instead of marking newer edits as saved.
+  const contentRef = useRef(content);
+  useEffect(() => {
+    contentRef.current = content;
+  }, [content]);
 
   const handleSave = useCallback(
     async (statusOverride?: SiteStatus) => {
       setError(null);
       setSaveSuccess(false);
+
+      const snapshot = content;
+
+      // M2g: validate with the same schema the API uses, so an over-limit
+      // field is named here instead of failing after a round trip.
+      const validation = siteContentSchema.safeParse(snapshot);
+      if (!validation.success) {
+        setError(`Cannot save: ${firstIssue(validation.error)}`);
+        return;
+      }
+      if (new TextEncoder().encode(JSON.stringify(snapshot)).length > MAX_CONTENT_BYTES) {
+        setError(
+          `Cannot save: content is too large (limit ${Math.round(MAX_CONTENT_BYTES / 1024)}KB).`
+        );
+        return;
+      }
 
       if (statusOverride === "published") {
         setPublishing(true);
@@ -126,7 +196,7 @@ export function EditorView({ site, plan }: EditorViewProps) {
 
       try {
         const payload: { content: SiteContent; status?: SiteStatus } = {
-          content,
+          content: snapshot,
         };
         if (statusOverride) {
           payload.status = statusOverride;
@@ -148,7 +218,10 @@ export function EditorView({ site, plan }: EditorViewProps) {
           setStatus(statusOverride);
         }
 
-        setIsDirty(false);
+        // Only clear the dirty flag if nothing changed during the request.
+        if (contentRef.current === snapshot) {
+          setIsDirty(false);
+        }
         setSaveSuccess(true);
         setTimeout(() => setSaveSuccess(false), 3000);
         router.refresh();
@@ -199,7 +272,9 @@ export function EditorView({ site, plan }: EditorViewProps) {
             <span className="hidden sm:inline">Dashboard</span>
           </Link>
 
-          <ShipSprintLogo href="/dashboard" variant="icon" size="sm" />
+          <span onClickCapture={handleGuardedNav} className="shrink-0">
+            <ShipSprintLogo href="/dashboard" variant="icon" size="sm" />
+          </span>
 
           <div className="h-4 w-[1px] bg-zinc-200 dark:bg-zinc-800 hidden sm:block shrink-0" />
 

@@ -1,7 +1,14 @@
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 "use client";
 
-import { useRef, useState, useEffect, useMemo, useCallback } from "react";
+import {
+  useRef,
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  useDeferredValue,
+} from "react";
 import { SiteRenderer } from "@/components/renderer/site-renderer";
 import type { SiteContent, Plan } from "@/types/database";
 import {
@@ -43,6 +50,11 @@ export function LivePreview({
   const [desktopMode, setDesktopMode] = useState<"fit" | "fluid">("fit");
   const [scaleMode, setScaleMode] = useState<"fit" | "actual">("fit");
   const [scrolledToTop, setScrolledToTop] = useState(false);
+
+  // M2e: keep typing responsive on large pages. The preview renders from a
+  // deferred value, so React can prioritise the input update and only re-render
+  // the (memoized) SiteRenderer tree when the browser is idle.
+  const deferredContent = useDeferredValue(content);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -336,7 +348,7 @@ export function LivePreview({
                   }}
                 >
                   <SiteRenderer
-                    content={content}
+                    content={deferredContent}
                     plan={plan}
                     isPreview={true}
                     theme={theme}
@@ -367,7 +379,7 @@ export function LivePreview({
                   }}
                 >
                   <SiteRenderer
-                    content={content}
+                    content={deferredContent}
                     plan={plan}
                     isPreview={true}
                     theme={theme}
@@ -427,7 +439,7 @@ export function LivePreview({
                   }}
                 >
                   <SiteRenderer
-                    content={content}
+                    content={deferredContent}
                     plan={plan}
                     isPreview={true}
                     theme={theme}
@@ -510,7 +522,7 @@ export function LivePreview({
                     }}
                   >
                     <SiteRenderer
-                      content={content}
+                      content={deferredContent}
                       plan={plan}
                       isPreview={true}
                       theme={theme}

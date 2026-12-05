@@ -24,6 +24,17 @@ export function CreateSiteDialog({
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
+  // M2f: reopening the dialog must not show the previous attempt's values or
+  // error. Every close path goes through this reset.
+  const closeDialog = () => {
+    setIsOpen(false);
+    setName("");
+    setSlug("");
+    setIsSlugCustomized(false);
+    setError(null);
+    setLoading(false);
+  };
+
   const handleNameChange = (val: string) => {
     setName(val);
     if (!isSlugCustomized) {
@@ -70,7 +81,7 @@ export function CreateSiteDialog({
         return;
       }
 
-      setIsOpen(false);
+      closeDialog();
       router.push(`/dashboard/editor/${data.site.id}`);
       router.refresh();
     } catch (err) {
@@ -94,7 +105,7 @@ export function CreateSiteDialog({
           <div className="relative w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-6 sm:p-7 shadow-2xl">
             {/* Close button */}
             <button
-              onClick={() => setIsOpen(false)}
+              onClick={closeDialog}
               className="absolute top-5 right-5 p-1 rounded-lg text-zinc-600 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
             >
               <X className="w-4 h-4" />
@@ -114,7 +125,7 @@ export function CreateSiteDialog({
                 <div className="mt-6 flex items-center justify-center gap-3">
                   <button
                     type="button"
-                    onClick={() => setIsOpen(false)}
+                    onClick={closeDialog}
                     className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors"
                   >
                     Close
@@ -186,7 +197,7 @@ export function CreateSiteDialog({
                   <div className="pt-3 flex items-center justify-end gap-3">
                     <button
                       type="button"
-                      onClick={() => setIsOpen(false)}
+                      onClick={closeDialog}
                       className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors"
                     >
                       Cancel

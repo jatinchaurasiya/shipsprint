@@ -142,7 +142,7 @@ function AppleIPhoneMockup({
   );
 }
 
-export function SiteRenderer({
+export const SiteRenderer = React.memo(function SiteRenderer({
   content,
   plan,
   isPreview = false,
@@ -1160,4 +1160,4 @@ export function SiteRenderer({
       )}
     </div>
   );
-}
+});

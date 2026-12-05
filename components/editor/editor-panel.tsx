@@ -1,7 +1,7 @@
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   Site,
   SiteContent,
@@ -27,9 +27,13 @@ import { AVAILABLE_ICONS } from "@/lib/icons";
 import {
   type DomainState,
   type EditorSectionId,
+  clampNumericInput,
   domainStatusCopy,
   generateFeatureId,
+  generatePageId,
+  mergePageLists,
   parseReleaseNotes,
+  upsertPage,
   BLANK_RELEASE,
 } from "@/lib/editor";
 import { StoreSelector } from "./store-selector";
@@ -424,31 +428,34 @@ export function EditorPanel({
     }));
   };
 
-  const appPages =
-    content.pages && content.pages.length > 0
-      ? content.pages
-      : getDefaultSitePages(
-          content.brand?.name || content.hero?.app_name || "App",
-          content.footer?.contact_email
-        );
+  // M2b: defaults are display-only. They are memoized (stable `updated_at`)
+  // and merged with what the user has actually saved; they are never persisted
+  // wholesale just because one default page was edited.
+  const defaultPages = useMemo(
+    () =>
+      getDefaultSitePages(
+        content.brand?.name || content.hero?.app_name || "App",
+        content.footer?.contact_email
+      ),
+    [content.brand?.name, content.hero?.app_name, content.footer?.contact_email]
+  );
+  const savedPages = useMemo(() => content.pages ?? [], [content.pages]);
+  const appPages = useMemo(
+    () => mergePageLists(defaultPages, savedPages),
+    [defaultPages, savedPages]
+  );
 
   const handleUpdatePage = (updatedPage: SitePage) => {
-    updateContent((prev) => {
-      const currentPages =
-        prev.pages && prev.pages.length > 0 ? prev.pages : appPages;
-      const index = currentPages.findIndex((p) => p.id === updatedPage.id);
-      if (index === -1) {
-        return { ...prev, pages: [...currentPages, updatedPage] };
-      }
-      const updated = [...currentPages];
-      updated[index] = updatedPage;
-      return { ...prev, pages: updated };
-    });
+    updateContent((prev) => ({
+      ...prev,
+      pages: upsertPage(prev.pages ?? [], updatedPage),
+    }));
   };
 
   const handleAddCustomPage = (title: string, slug: string) => {
+    const existing = savedPages.map((p) => p.id);
     const newPage: SitePage = {
-      id: `page-${Date.now()}`,
+      id: generatePageId("page", existing),
       slug,
       title,
       nav_label: title,
@@ -462,10 +469,7 @@ export function EditorPanel({
     };
     updateContent((prev) => ({
       ...prev,
-      pages: [
-        ...(prev.pages && prev.pages.length > 0 ? prev.pages : appPages),
-        newPage,
-      ],
+      pages: [...(prev.pages ?? []), newPage],
     }));
     setActivePageId(newPage.id);
   };
@@ -473,7 +477,7 @@ export function EditorPanel({
   const handleAddBlogPage = (pageData: Partial<SitePage> & { title: string; slug: string }) => {
     const now = new Date().toISOString();
     const newPage: SitePage = {
-      id: `blog-${Date.now()}`,
+      id: generatePageId("blog", savedPages.map((p) => p.id)),
       slug: pageData.slug,
       title: pageData.title,
       nav_label: pageData.nav_label || pageData.title,
@@ -494,10 +498,7 @@ export function EditorPanel({
     };
     updateContent((prev) => ({
       ...prev,
-      pages: [
-        ...(prev.pages && prev.pages.length > 0 ? prev.pages : appPages),
-        newPage,
-      ],
+      pages: [...(prev.pages ?? []), newPage],
     }));
     setActivePageId(newPage.id);
   };
@@ -505,9 +506,7 @@ export function EditorPanel({
   const handleDeleteCustomPage = (pageId: string) => {
     updateContent((prev) => ({
       ...prev,
-      pages: (prev.pages && prev.pages.length > 0 ? prev.pages : appPages).filter(
-        (p) => p.id !== pageId
-      ),
+      pages: (prev.pages ?? []).filter((p) => p.id !== pageId),
     }));
     setActivePageId("page-home");
   };
@@ -835,6 +834,7 @@ export function EditorPanel({
                 id="input-hero-app-name"
                 type="text"
                 value={content.hero?.app_name || ""}
+                maxLength={80}
                 onChange={(e) =>
                   updateContent((prev) => ({
                     ...prev,
@@ -858,6 +858,7 @@ export function EditorPanel({
                 id="input-hero-badge"
                 type="text"
                 value={content.hero?.badge_text || ""}
+                maxLength={120}
                 onChange={(e) =>
                   updateContent((prev) => ({
                     ...prev,
@@ -880,6 +881,7 @@ export function EditorPanel({
                 id="input-hero-header"
                 rows={3}
                 value={content.hero?.header || ""}
+                maxLength={200}
                 onChange={(e) =>
                   updateContent((prev) => ({
                     ...prev,
@@ -902,6 +904,7 @@ export function EditorPanel({
                 id="input-hero-desc"
                 rows={3}
                 value={content.hero?.short_description || ""}
+                maxLength={500}
                 onChange={(e) =>
                   updateContent((prev) => ({
                     ...prev,
@@ -1134,12 +1137,12 @@ export function EditorPanel({
                   step="1"
                   value={content.hero?.rating_stars ?? ""}
                   onChange={(e) => {
-                    const parsed = parseInt(e.target.value, 10);
+                    const parsed = clampNumericInput(e.target.value, 1, 5);
                     updateContent((prev) => ({
                       ...prev,
                       hero: {
                         ...prev.hero,
-                        rating_stars: Number.isNaN(parsed) ? undefined : parsed,
+                        rating_stars: parsed,
                       },
                     }));
                   }}
@@ -1154,6 +1157,7 @@ export function EditorPanel({
                 <input
                   type="text"
                   value={content.hero?.rating_text || ""}
+                  maxLength={120}
                   onChange={(e) =>
                     updateContent((prev) => ({
                       ...prev,
@@ -1265,6 +1269,7 @@ export function EditorPanel({
                     <input
                       type="text"
                       value={content.hero?.email_placeholder || ""}
+                      maxLength={80}
                       onChange={(e) =>
                         updateContent((prev) => ({
                           ...prev,
@@ -1285,6 +1290,7 @@ export function EditorPanel({
                     <input
                       type="text"
                       value={content.hero?.email_cta_label || ""}
+                      maxLength={40}
                       onChange={(e) =>
                         updateContent((prev) => ({
                           ...prev,
@@ -1305,6 +1311,7 @@ export function EditorPanel({
                     <input
                       type="text"
                       value={content.hero?.email_success_message || ""}
+                      maxLength={200}
                       onChange={(e) =>
                         updateContent((prev) => ({
                           ...prev,
@@ -1491,12 +1498,12 @@ export function EditorPanel({
                     max="5"
                     value={content.impacts?.rating_score ?? ""}
                     onChange={(e) => {
-                      const parsed = parseFloat(e.target.value);
+                      const parsed = clampNumericInput(e.target.value, 0, 5);
                       updateContent((prev) => ({
                         ...prev,
                         impacts: {
                           ...prev.impacts,
-                          rating_score: Number.isNaN(parsed) ? undefined : parsed,
+                          rating_score: parsed,
                         },
                       }));
                     }}
@@ -2186,6 +2193,7 @@ export function EditorPanel({
                 id="input-footer-brand"
                 type="text"
                 value={content.footer?.brand_name || ""}
+                maxLength={80}
                 onChange={(e) =>
                   updateContent((prev) => ({
                     ...prev,
@@ -2208,6 +2216,7 @@ export function EditorPanel({
                 id="input-footer-contact"
                 type="email"
                 value={content.footer?.contact_email || ""}
+                maxLength={255}
                 onChange={(e) =>
                   updateContent((prev) => ({
                     ...prev,
@@ -2230,6 +2239,7 @@ export function EditorPanel({
                 id="input-footer-tagline"
                 type="text"
                 value={content.footer?.tagline || ""}
+                maxLength={200}
                 onChange={(e) =>
                   updateContent((prev) => ({
                     ...prev,
@@ -2690,7 +2700,7 @@ export function EditorPanel({
           siteSlug={siteSlug || "site"}
           isOpen={isSubscribersOpen}
           onClose={() => setIsSubscribersOpen(false)}
-          onCountChange={(count) => setSubscribersCount(count)}
+          onCountChange={setSubscribersCount}
         />
       )}
     </div>

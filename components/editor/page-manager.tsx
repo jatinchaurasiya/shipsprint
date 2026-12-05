@@ -456,6 +456,7 @@ export function PageManager({
               <input
                 type="text"
                 value={formTitle}
+                maxLength={120}
                 onChange={(e) => {
                   setFormTitle(e.target.value);
                   if (!formSlug) {
@@ -483,6 +484,7 @@ export function PageManager({
                 <input
                   type="text"
                   value={formSlug}
+                  maxLength={64}
                   onChange={(e) => setFormSlug(e.target.value)}
                   placeholder="v2-update"
                   className="w-full bg-transparent pl-1 text-zinc-900 focus:outline-hidden dark:text-zinc-100"
@@ -500,6 +502,7 @@ export function PageManager({
                   <input
                     type="text"
                     value={formExcerpt}
+                    maxLength={500}
                     onChange={(e) => setFormExcerpt(e.target.value)}
                     placeholder="Short 1-2 sentence preview of the article..."
                     className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
@@ -513,6 +516,7 @@ export function PageManager({
                   <input
                     type="text"
                     value={formAuthor}
+                    maxLength={100}
                     onChange={(e) => setFormAuthor(e.target.value)}
                     placeholder="e.g. Sarah Jenkins or Team"
                     className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
@@ -526,6 +530,7 @@ export function PageManager({
                   <input
                     type="url"
                     value={formCoverImage}
+                    maxLength={2048}
                     onChange={(e) => setFormCoverImage(e.target.value)}
                     placeholder="https://example.com/cover.png"
                     className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
@@ -614,6 +619,7 @@ export function PageManager({
                 <input
                   type="text"
                   value={activePage.title}
+                  maxLength={120}
                   onChange={(e) =>
                     onUpdatePage({ ...activePage, title: e.target.value })
                   }
@@ -628,6 +634,7 @@ export function PageManager({
                 <input
                   type="text"
                   value={activePage.excerpt || ""}
+                  maxLength={500}
                   onChange={(e) =>
                     onUpdatePage({ ...activePage, excerpt: e.target.value })
                   }
@@ -643,6 +650,7 @@ export function PageManager({
                 <input
                   type="text"
                   value={activePage.author || ""}
+                  maxLength={100}
                   onChange={(e) =>
                     onUpdatePage({ ...activePage, author: e.target.value })
                   }
@@ -672,6 +680,7 @@ export function PageManager({
                 <input
                   type="url"
                   value={activePage.cover_image_url || ""}
+                  maxLength={2048}
                   onChange={(e) =>
                     onUpdatePage({ ...activePage, cover_image_url: e.target.value })
                   }
@@ -695,6 +704,7 @@ export function PageManager({
             <textarea
               rows={14}
               value={activePage.content_markdown || ""}
+              maxLength={65536}
               onChange={(e) =>
                 onUpdatePage({
                   ...activePage,
