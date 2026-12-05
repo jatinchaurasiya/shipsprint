@@ -26,6 +26,7 @@ import Link from "next/link";
 import { AVAILABLE_ICONS } from "@/lib/icons";
 import {
   type DomainState,
+  type EditorSection,
   type EditorSectionId,
   clampNumericInput,
   domainStatusCopy,
@@ -42,6 +43,7 @@ import { LogoManager } from "./logo-manager";
 import { ImageEditorModal, type CroppedImageResult } from "./image-editor-modal";
 import { AiDiscoveryPanel } from "./ai-discovery-panel";
 import { SubscribersDialog } from "./subscribers-dialog";
+import { SectionTabs } from "./section-tabs";
 import { normalizeImageUrl } from "@/lib/storage/image-url";
 import { getDefaultSitePages } from "@/lib/legal-pages";
 import type { SitePage } from "@/types/database";
@@ -82,8 +84,6 @@ export function EditorPanel({
 
   // Dedicated scroll container for the form
   const formScrollRef = useRef<HTMLDivElement>(null);
-  const tabListRef = useRef<HTMLDivElement>(null);
-  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   // Generic image picker serving feature / logo-wall / release targets
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -513,7 +513,7 @@ export function EditorPanel({
     setActivePageId("page-home");
   };
 
-  const sections: { id: EditorSectionId; label: string; badge?: number | string }[] = [
+  const sections: EditorSection[] = [
     { id: "hero", label: "App & Hero" },
     { id: "impacts", label: "Impacts Bento" },
     { id: "features", label: "Features", badge: content.features?.length || 0 },
@@ -525,95 +525,20 @@ export function EditorPanel({
     { id: "ai_discovery", label: "AI & Search" },
   ];
 
-  // Select section with smooth scroll reset & tab auto-visibility
+  // Select section with smooth scroll reset (tab visibility is synced by SectionTabs)
   const handleSelectSection = (secId: EditorSectionId) => {
     setActiveSection(secId);
     formScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-    tabRefs.current[secId]?.scrollIntoView({
-      behavior: "smooth",
-      inline: "nearest",
-      block: "nearest",
-    });
-  };
-
-  // Keyboard navigation for section tabs
-  const handleTabKeyDown = (
-    e: React.KeyboardEvent<HTMLButtonElement>,
-    currentIndex: number
-  ) => {
-    let nextIndex = currentIndex;
-    if (e.key === "ArrowRight") {
-      e.preventDefault();
-      nextIndex = (currentIndex + 1) % sections.length;
-    } else if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      nextIndex = (currentIndex - 1 + sections.length) % sections.length;
-    } else if (e.key === "Home") {
-      e.preventDefault();
-      nextIndex = 0;
-    } else if (e.key === "End") {
-      e.preventDefault();
-      nextIndex = sections.length - 1;
-    }
-
-    if (nextIndex !== currentIndex) {
-      const nextSec = sections[nextIndex];
-      if (nextSec) {
-        handleSelectSection(nextSec.id);
-        tabRefs.current[nextSec.id]?.focus();
-      }
-    }
   };
 
   return (
     <div className="w-full h-full flex flex-col bg-white dark:bg-zinc-950 border-r border-zinc-200/80 dark:border-zinc-800/80 overflow-hidden">
       {/* Fixed Section Switcher Tabs (Zero Sticky Jitter) */}
-      <nav
-        ref={tabListRef}
-        role="tablist"
-        aria-label="Editor Configuration Sections"
-        className="p-2 sm:p-2.5 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/95 dark:bg-zinc-900/90 shrink-0"
-      >
-        <div className="flex gap-1 overflow-x-auto pb-0.5 scrollbar-none text-xs">
-          {sections.map((sec, idx) => {
-            const isActive = activeSection === sec.id;
-            return (
-              <button
-                key={sec.id}
-                ref={(el) => {
-                  tabRefs.current[sec.id] = el;
-                }}
-                id={`tab-${sec.id}`}
-                role="tab"
-                type="button"
-                aria-selected={isActive}
-                aria-controls={`panel-${sec.id}`}
-                tabIndex={isActive ? 0 : -1}
-                onClick={() => handleSelectSection(sec.id)}
-                onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium whitespace-nowrap transition-all outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-zinc-100 cursor-pointer ${
-                  isActive
-                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-xs"
-                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/70"
-                }`}
-              >
-                <span>{sec.label}</span>
-                {sec.badge !== undefined && (
-                  <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
-                      isActive
-                        ? "bg-zinc-800 text-zinc-300 dark:bg-zinc-200 dark:text-zinc-700"
-                        : "bg-zinc-200/70 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400"
-                    }`}
-                  >
-                    {sec.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      <SectionTabs
+        sections={sections}
+        activeSection={activeSection}
+        onSelectSection={handleSelectSection}
+      />
 
       {/* Image Editor Modal */}
       {imageEditorState && (

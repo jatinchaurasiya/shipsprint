@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
+  computeHorizontalScrollEdges,
   domainStatusCopy,
   generateFeatureId,
+  getHorizontalWheelStep,
+  normalizeWheelDelta,
   parseReleaseNotes,
   VIEWPORT_CONFIGS,
   BLANK_RELEASE,
@@ -122,5 +127,108 @@ describe("Viewport Configuration", () => {
     expect(VIEWPORT_CONFIGS.mobile.widthClass).toContain("375px");
     expect(VIEWPORT_CONFIGS.mobile.dimensions).toContain("375");
     expect(VIEWPORT_CONFIGS.mobile.name).toBe("Mobile");
+  });
+});
+
+describe("Editor Section Tabs Sideways Scroll", () => {
+  it("normalizes pixel, line, and page wheel deltas into CSS pixels", () => {
+    expect(normalizeWheelDelta(120, 0, 460)).toBe(120);
+    expect(normalizeWheelDelta(3, 1, 460)).toBe(48);
+    expect(normalizeWheelDelta(1, 2, 460)).toBe(460);
+    expect(normalizeWheelDelta(0, 0, 460)).toBe(0);
+    expect(normalizeWheelDelta(Number.NaN, 0, 460)).toBe(0);
+  });
+
+  it("translates vertical mouse wheel motion into horizontal scroll when tabs overflow", () => {
+    expect(
+      getHorizontalWheelStep({
+        deltaX: 0,
+        deltaY: 100,
+        deltaMode: 0,
+        clientWidth: 460,
+        scrollWidth: 820,
+      })
+    ).toBe(100);
+
+    // Converts line-mode vertical wheel scroll (e.g. Firefox on Linux/Windows)
+    expect(
+      getHorizontalWheelStep({
+        deltaX: 0,
+        deltaY: 3,
+        deltaMode: 1,
+        clientWidth: 460,
+        scrollWidth: 820,
+      })
+    ).toBe(48);
+
+    // Leaves native horizontal trackpad / Shift+wheel scrolling alone
+    expect(
+      getHorizontalWheelStep({
+        deltaX: 80,
+        deltaY: 0,
+        deltaMode: 0,
+        clientWidth: 460,
+        scrollWidth: 820,
+      })
+    ).toBe(0);
+
+    // Does nothing when tabs fit without overflow or during pinch-zoom
+    expect(
+      getHorizontalWheelStep({
+        deltaX: 0,
+        deltaY: 100,
+        deltaMode: 0,
+        clientWidth: 900,
+        scrollWidth: 820,
+      })
+    ).toBe(0);
+    expect(
+      getHorizontalWheelStep({
+        deltaX: 0,
+        deltaY: 100,
+        deltaMode: 0,
+        clientWidth: 460,
+        scrollWidth: 820,
+        ctrlKey: true,
+      })
+    ).toBe(0);
+  });
+
+  it("computes left and right overflow edges accurately", () => {
+    expect(computeHorizontalScrollEdges(0, 460, 460)).toEqual({
+      canScrollLeft: false,
+      canScrollRight: false,
+    });
+    expect(computeHorizontalScrollEdges(0, 460, 820)).toEqual({
+      canScrollLeft: false,
+      canScrollRight: true,
+    });
+    expect(computeHorizontalScrollEdges(120, 460, 820)).toEqual({
+      canScrollLeft: true,
+      canScrollRight: true,
+    });
+    expect(computeHorizontalScrollEdges(360, 460, 820)).toEqual({
+      canScrollLeft: true,
+      canScrollRight: false,
+    });
+  });
+
+  it("wires non-passive wheel scrolling, drag-pan, chevrons, and visible thin scrollbar into SectionTabs", () => {
+    const tabsSrc = readFileSync(
+      join(process.cwd(), "components/editor/section-tabs.tsx"),
+      "utf8"
+    );
+    const panelSrc = readFileSync(
+      join(process.cwd(), "components/editor/editor-panel.tsx"),
+      "utf8"
+    );
+
+    expect(tabsSrc).toContain("scrollbar-thin");
+    expect(tabsSrc).not.toContain("scrollbar-none");
+    expect(tabsSrc).toContain('addEventListener("wheel", handleWheel, { passive: false })');
+    expect(tabsSrc).toContain('aria-label="Scroll sections left"');
+    expect(tabsSrc).toContain('aria-label="Scroll sections right"');
+    expect(tabsSrc).toContain("onPointerDown={handlePointerDown}");
+    expect(panelSrc).toContain("<SectionTabs");
   });
 });

@@ -234,3 +234,71 @@ export const BLANK_RELEASE: ReleaseInfo = {
   release_notes: [],
   image_url: "",
 };
+
+/**
+ * Converts a WheelEvent delta in pixels, lines, or pages into CSS pixels.
+ */
+export function normalizeWheelDelta(
+  delta: number,
+  deltaMode: number,
+  pageSize: number
+): number {
+  if (!Number.isFinite(delta) || delta === 0) return 0;
+  if (deltaMode === 1) return delta * 16;
+  if (deltaMode === 2) return delta * (pageSize > 0 ? pageSize : 320);
+  return delta;
+}
+
+/**
+ * Computes the horizontal scroll offset to apply for a mouse wheel event over a
+ * horizontal-only scroll strip. Translates vertical wheel motion (deltaY) into
+ * sideways scrolling when the container overflows horizontally, while leaving
+ * native horizontal trackpad/Shift+wheel (deltaX) and zoom gestures untouched.
+ */
+export function getHorizontalWheelStep(params: {
+  deltaX: number;
+  deltaY: number;
+  deltaMode: number;
+  clientWidth: number;
+  scrollWidth: number;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+}): number {
+  if (params.ctrlKey || params.metaKey) return 0;
+  if (params.scrollWidth <= params.clientWidth) return 0;
+
+  const normX = normalizeWheelDelta(
+    params.deltaX,
+    params.deltaMode,
+    params.clientWidth
+  );
+  const normY = normalizeWheelDelta(
+    params.deltaY,
+    params.deltaMode,
+    params.clientWidth
+  );
+
+  if (normY !== 0 && Math.abs(normY) > Math.abs(normX)) {
+    return normY;
+  }
+  return 0;
+}
+
+/**
+ * Determines whether a horizontal scroll container can scroll left or right.
+ */
+export function computeHorizontalScrollEdges(
+  scrollLeft: number,
+  clientWidth: number,
+  scrollWidth: number,
+  threshold = 2
+): { canScrollLeft: boolean; canScrollRight: boolean } {
+  const hasOverflow = scrollWidth - clientWidth > threshold;
+  if (!hasOverflow) {
+    return { canScrollLeft: false, canScrollRight: false };
+  }
+  return {
+    canScrollLeft: scrollLeft > threshold,
+    canScrollRight: scrollLeft + clientWidth < scrollWidth - threshold,
+  };
+}
