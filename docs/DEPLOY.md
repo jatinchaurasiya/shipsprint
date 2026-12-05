@@ -235,9 +235,9 @@ The rollout is ordered and fail-closed:
 
 A failed service never leaves the edge half-replaced. The script keeps a
 `.deploy-state/` snapshot (compose file, Caddyfile, and exact image IDs) after
-every fully verified deploy. On failure it restores that snapshot and recreates
-Redis, app, and Caddy in the same order, so the site keeps serving the last
-known-good stack. The CI job still fails, so the bad deploy is visible.
+every fully verified deploy. On failure it automatically restores that snapshot
+and recreates Redis, app, and Caddy in the same order, so the site keeps serving
+the last known-good stack. The CI job still fails, so the bad deploy is visible.
 
 To roll back manually after a deploy that is healthy but functionally wrong:
 
