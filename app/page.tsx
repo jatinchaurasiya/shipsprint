@@ -449,11 +449,38 @@ export default async function HomePage() {
           </div>
           <ol className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3">
             {[
-              { n: "Step 1", t: "Create your page", d: "Add your app name and pick a subdomain. Every section is editable from the start." },
-              { n: "Step 2", t: "Make it yours", d: "Add your icon, screenshots, store links, and copy. Watch the live preview update instantly." },
-              { n: "Step 3", t: "Publish & share", d: "Publish to your subdomain or custom domain with automatic TLS. Track installs from day one." },
+              {
+                n: "Step 1",
+                t: "Create your page",
+                d: "Add your app name and pick a subdomain. Every section is editable from the start.",
+                img: "/how-it-works/step-1-create-page.png",
+                alt: "ShipSprint editor showing the app name field and a template picker with three template styles",
+              },
+              {
+                n: "Step 2",
+                t: "Make it yours",
+                d: "Add your icon, screenshots, store links, and copy. Watch the live preview update instantly.",
+                img: "/how-it-works/step-2-customize-page.png",
+                alt: "Page editor window with layout blocks, a blue call-to-action button, and a design brush tool",
+              },
+              {
+                n: "Step 3",
+                t: "Publish & share",
+                d: "Publish to your subdomain or custom domain with automatic TLS. Track installs from day one.",
+                img: "/how-it-works/step-3-publish-share.png",
+                alt: "Confirmation card reading “Your landing page is live!” with the published URL and a share button",
+              },
             ].map((s) => (
-              <li key={s.t} className="min-w-0 rounded-3xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+              <li key={s.t} className="flex min-w-0 flex-col rounded-3xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+                <div className="relative mb-5 aspect-[5/4] overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900">
+                  <Image
+                    src={s.img}
+                    alt={s.alt}
+                    fill
+                    sizes="(min-width: 768px) 33vw, 100vw"
+                    className="object-cover"
+                  />
+                </div>
                 <p className="text-[11px] font-semibold tracking-widest text-blue-600 uppercase dark:text-blue-400">{s.n}</p>
                 <h3 className="mt-2 text-xl font-semibold tracking-tight">{s.t}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-[#505050] dark:text-zinc-300">{s.d}</p>
