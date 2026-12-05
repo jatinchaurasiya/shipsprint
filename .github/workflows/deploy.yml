@@ -263,7 +263,9 @@ jobs:
         run: |
           set -euo pipefail
           base="https://shipsprint.site"
-          subj="botch.shipsprint.site"
+          # Any name under the wildcard works; the customer CSP is attached by
+          # the *.ROOT site block even when the app itself returns 404.
+          subj="h8-smoke.shipsprint.site"
           echo "Checking $base/api/health ..."
           health=$(curl -fsS --max-time 20 "$base/api/health")
           echo "$health"

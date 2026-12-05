@@ -652,6 +652,49 @@ typecheck, lint, build, db:validate all pass.
 
 ---
 
+## H8 — Edge hardening (Caddy + containers)
+
+**Severity:** HIGH · **Audit ref:** `audit/H8-caddy-edge.md`
+
+Hardened the public edge and closed the TLS allow-list:
+
+- **TLS ask scope** — `/api/caddy/ask` now bypasses the DB only for the exact
+  platform hosts (`root`, `www`, `assets.<root>`, explicit `PLATFORM_HOSTS`).
+  The CNAME target, R2 domain, and blanket `APP_HOSTS` shortcuts are gone;
+  every other hostname must be a PUBLISHED site with that custom domain.
+- **Body limits + timeouts** — `request_body max_size 10MB` and 30 s proxy
+  read/write timeouts on every Caddy site block (slow-loris / unbounded-body
+  DoS).
+- **CSP on every surface** — one source of truth in `lib/csp.ts`, mirrored in
+  the Caddyfile: marketing (consent-gated analytics, no `unsafe-eval`) and
+  customer (same-origin scripts, no ShipSprint analytics).
+- **Container hardening** — `no-new-privileges`, `cap_drop: ALL` (Caddy keeps
+  only `NET_BIND_SERVICE`), mem/cpu limits, and rotated logs on all services;
+  Redis is read-only with `tmpfs: /tmp`.
+- **Post-deploy smoke check** — health, apex CSP, customer CSP, and
+  `/api/caddy/ask` 403, run on the runner with a clear failure message.
+
+**Outage RCA (fixed in the same change).** The first two deploys failed for two
+distinct compose bugs, not the Caddyfile (production Caddy validates it):
+
+1. Caddy had `tmpfs: [/data, /config]` while the named volumes already mount
+   those paths — Docker rejects the duplicate mount before Caddy starts.
+2. Redis kept `cap_drop: ALL`; the official entrypoint uses `setpriv` to drop
+   to the `redis` user, which needs `CAP_SETUID`/`CAP_SETGID`. It died with
+   `setpriv: setresuid failed: Operation not permitted` (exit 127). Unhealthy
+   Redis aborted `docker compose up` after Caddy was recreated but before it
+   was started; the rollback only restarted the app, so the edge went down.
+
+Redis now runs directly as `user: "redis"` (no privilege drop), keeping
+`cap_drop ALL` + `read_only` + `tmpfs`. A regression test pins it. The
+already-created Caddy container was started to restore service immediately.
+
+Verified live: apex + customer CSP, unknown ask → 403, platform ask → 200,
+11 MB POST → 413 (small POST reaches the app → 405), Caddy HTTPS 200, Redis
+probe 0. 509 unit tests, typecheck, lint, build, db:validate all pass.
+
+---
+
 ## Starting state
 
 `node_modules` had never been installed. There was no `.env` file, no

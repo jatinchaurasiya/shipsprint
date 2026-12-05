@@ -90,6 +90,19 @@ describe("H8 — container hardening in docker-compose.yml", () => {
     expect(compose).toMatch(/cap_add:\s*\n\s*-\s*NET_BIND_SERVICE/);
   });
 
+  it("runs Redis as its unprivileged user (CAP_SETUID is dropped)", () => {
+    // The official entrypoint starts as root and execs `setpriv` to drop to
+    // redis. With cap_drop: ALL that fails with exit 127, so Redis must start
+    // as the redis user directly. This regression took the edge down once:
+    // unhealthy Redis aborted `compose up` before Caddy was started.
+    const redis = compose.slice(
+      compose.indexOf("  redis:"),
+      compose.indexOf("\nvolumes:"),
+    );
+    expect(redis).toMatch(/user:\s*["']?redis["']?/);
+    expect(redis).toMatch(/cap_drop:\s*\n\s*-\s*ALL/);
+  });
+
   it("wires the explicit PLATFORM_HOSTS allow-list (H8a)", () => {
     expect(compose).toMatch(/PLATFORM_HOSTS:\s*\$\{PLATFORM_HOSTS:-/);
   });
