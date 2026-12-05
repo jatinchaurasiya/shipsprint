@@ -736,6 +736,54 @@ non-code follow-ups.
 
 ---
 
+## M1 — Pricing never silently degrades to free-only
+
+**Severity:** MEDIUM · **Audit ref:** `audit/M1-catalogue-failure.md`
+
+`fetchCatalogue` returned empty arrays for both "env missing" and "query
+failed", and `groupTiers` dropped any tier missing a SKU, so a database blip
+baked a cached pricing page with no paid tiers and no error.
+
+- `fetchCatalogue` returns a discriminated result (`ok` or `reason` + `detail`),
+  inspects the PostgREST `.error` field, and logs failures at error level. An
+  empty catalogue stays distinct from a failed one.
+- The page throws inside `unstable_cache` on failure (so it is not cached for
+  the 5-minute window), catches it, and renders an explicit unavailable notice.
+- `groupTiers` never drops a tier: Basic and Pro always render and `incomplete`
+  marks missing SKUs. Prices and the plan CTA only render when both SKUs exist.
+- `lib/metrics.ts` inspects RPC/count errors instead of falling through.
+
+Verified: a build with no database renders the unavailable notice and both
+cards with no priced CTA; production shows $3.99/$9.99 with both CTAs. 13 new
+tests, 544 total, typecheck, lint, build pass.
+
+---
+
+## M2 — Editor data loss, synthetic pages, and typing perf
+
+**Severity:** MEDIUM · **Audit ref:** `audit/M2-editor-data-loss.md`
+
+- **Save race:** the editor compares the snapshot that was sent with the
+  latest content when the request resolves, so edits made during the save stay
+  dirty instead of being marked clean and lost.
+- **Navigation:** the logo link and browser back/forward are guarded like the
+  dashboard link (sentinel history entry, preserving Next's history state).
+- **Synthetic pages:** default system pages are memoized display-only; saved
+  pages merge over them and only the page the user actually edited is persisted.
+- **Collisions:** page ids use a UUID suffix plus an existing-id check.
+- **Refetch loop:** the subscribers dialog keeps `onCountChange` in a ref and
+  the parent passes a stable setter.
+- **Perf:** the preview renders from `useDeferredValue` and `SiteRenderer` is
+  memoized.
+- **Dialog state:** create-site resets every field and error on close.
+- **Inputs:** ratings are clamped and clearable, maxLength matches the zod caps
+  on the main editor/page inputs, the editor validates with the shared schema
+  before saving, and API errors name the field (`hero.header: Too big...`).
+
+Verified: 19 new M2 tests; 563 total tests, typecheck, lint, build pass.
+
+---
+
 ## Starting state
 
 `node_modules` had never been installed. There was no `.env` file, no
