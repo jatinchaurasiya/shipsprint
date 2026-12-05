@@ -101,7 +101,7 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     expect(body).toContain("https://shipsprint.site/");
   });
 
-  it("static platform sitemap entries emit deterministic lastModified across calls", async () => {
+  it("static platform sitemap entries emit deterministic lastModified and only shipsprint.site URLs across calls", async () => {
     const { resolveSitemapEntries } = await import("@/lib/sitemap");
     const first = await resolveSitemapEntries("shipsprint.site");
     await new Promise((r) => setTimeout(r, 15));
@@ -109,6 +109,7 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     const firstHome = first.find((e) => e.url === "https://shipsprint.site/");
     const secondHome = second.find((e) => e.url === "https://shipsprint.site/");
     expect(firstHome?.lastModified).toEqual(secondHome?.lastModified);
+    expect(first.every((e) => e.url.startsWith("https://shipsprint.site/"))).toBe(true);
   });
 
   it("JSON-LD entity graph links Organization, WebSite, and SoftwareApplication without fake ratings", () => {

@@ -191,39 +191,32 @@ describe("Sitemap route resolution", () => {
     expect(entries).toEqual([]);
   });
 
-  it("lists custom-domain sites at their custom domain and uses deterministic lastmod", async () => {
-    const { createAdminClient } = await import("@/lib/supabase/admin");
-    const mockFrom = vi.fn().mockReturnValue({
-      select: vi.fn().mockReturnValue({
-        eq: vi.fn().mockReturnValue({
-          limit: vi.fn().mockResolvedValue({
-            data: [
-              { slug: "appone", custom_domain: null, updated_at: "2026-10-15T00:00:00Z", created_at: "2026-01-01T00:00:00Z" },
-              { slug: "apptwo", custom_domain: "external.com", updated_at: "2026-10-15T00:00:00Z", created_at: "2026-01-01T00:00:00Z" },
-              { slug: "appthree", custom_domain: null, updated_at: null, created_at: "2026-02-02T00:00:00Z" },
-            ],
-          }),
-        }),
-      }),
+  it("lists only shipsprint.site URLs on the apex sitemap and isolates customer hosts to their own sitemaps", async () => {
+    const { resolvePublicSite } = await import("@/lib/site-lookup");
+    const apexEntries = await resolveSitemapEntries("shipsprint.site");
+
+    expect(apexEntries.some((e) => e.url === "https://shipsprint.site/")).toBe(true);
+    expect(apexEntries.some((e) => e.url === "https://shipsprint.site/privacy")).toBe(true);
+    expect(apexEntries.some((e) => e.url === "https://shipsprint.site/terms")).toBe(true);
+    expect(apexEntries.some((e) => e.url === "https://shipsprint.site/imprint")).toBe(true);
+    expect(apexEntries.every((e) => e.url.startsWith("https://shipsprint.site/"))).toBe(true);
+
+    // M5d: customer subdomains fall back to created_at when updated_at is absent, never to now().
+    (resolvePublicSite as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+      site: {
+        id: "site-789",
+        slug: "appthree",
+        custom_domain: null,
+        status: "published",
+        updated_at: null,
+        created_at: "2026-02-02T00:00:00Z",
+        content: { brand: {}, hero: {}, pages: [] },
+      },
+      plan: { id: "free" },
     });
-    (createAdminClient as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
-      from: mockFrom,
-    });
 
-    const entries = await resolveSitemapEntries("shipsprint.site");
-
-    expect(entries.some((e) => e.url === "https://shipsprint.site/")).toBe(true);
-    expect(entries.some((e) => e.url === "https://shipsprint.site/privacy")).toBe(true);
-    expect(entries.some((e) => e.url === "https://shipsprint.site/terms")).toBe(true);
-    expect(entries.some((e) => e.url === "https://shipsprint.site/imprint")).toBe(true);
-
-    // M5c: custom-domain site is listed at the custom domain, not the subdomain.
-    expect(entries.some((e) => e.url === "https://appone.shipsprint.site")).toBe(true);
-    expect(entries.some((e) => e.url === "https://external.com")).toBe(true);
-    expect(entries.some((e) => e.url === "https://apptwo.shipsprint.site")).toBe(false);
-
-    // M5d: no updated_at falls back to created_at, never to now().
-    const appThree = entries.find((e) => e.url === "https://appthree.shipsprint.site");
+    const customerEntries = await resolveSitemapEntries("appthree.shipsprint.site");
+    const appThree = customerEntries.find((e) => e.url === "https://appthree.shipsprint.site");
     expect(appThree?.lastModified).toEqual(new Date("2026-02-02T00:00:00Z"));
   });
 });

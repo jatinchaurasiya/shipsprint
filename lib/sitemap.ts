@@ -246,9 +246,11 @@ export async function resolveSitemapEntries(
 
   // Root platform sitemap (shipsprint.site)
   // Deterministic lastModified avoids emitting request-time timestamps that
-  // break crawler trust.
+  // break crawler trust. Customer subdomains and custom domains serve their
+  // own sitemaps via their respective hostnames above so the apex sitemap
+  // contains only shipsprint.site URLs (no cross-domain GSC warnings).
   const staticLastMod = new Date("2026-12-05T00:00:00.000Z");
-  const staticRoutes: MetadataRoute.Sitemap = [
+  return [
     {
       url: `${baseUrl}/`,
       lastModified: staticLastMod,
@@ -274,35 +276,4 @@ export async function resolveSitemapEntries(
       priority: 0.2,
     },
   ];
-
-  try {
-    const supabase = createAdminClient();
-    const { data: publishedSites } = await supabase
-      .from("sites")
-      .select("slug, custom_domain, updated_at, created_at")
-      .eq("status", "published")
-      .limit(200);
-
-    // M5c: a site with a custom domain is served at that domain, not at its
-    // subdomain (which may redirect or 404). Listing it under the subdomain
-    // produces cross-domain sitemap warnings. M5d: lastmod is updated_at,
-    // falling back to created_at, never to now().
-    const siteRoutes: MetadataRoute.Sitemap = (publishedSites || [])
-      .filter((site) => Boolean(site.slug) || Boolean(site.custom_domain))
-      .map((site) => ({
-        url: site.custom_domain
-          ? `https://${site.custom_domain}`
-          : `https://${site.slug}.${rootDomain}`,
-        lastModified: new Date(site.updated_at || site.created_at),
-        changeFrequency: "weekly" as const,
-        priority: 0.7,
-      }));
-
-    return [...staticRoutes, ...siteRoutes];
-  } catch (err) {
-    logger.warn("sitemap evaluation failed for root platform", {
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return staticRoutes;
-  }
 }
