@@ -241,6 +241,10 @@ jobs:
             # built (or, worse, a different commit than the one that passed CI).
             # This checkout also makes the NEW deploy.sh the one that runs; the
             # previous revision did not know about IMAGE_TAG/TARGET_SHA.
+            #
+            # Record the commit that was deployed BEFORE this checkout so a
+            # failed deploy can restore its compose file and Caddyfile.
+            export PREV_SHA="$(git rev-parse HEAD)"
             export TARGET_SHA="${{ github.sha }}"
             git fetch origin main --quiet
             # Ignore filemode-only changes (e.g. a `chmod +x` from a prior run):

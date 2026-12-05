@@ -84,6 +84,15 @@ describe("H5 — immutable image tags", () => {
     expect(run).toBeGreaterThan(checkout);
   });
 
+  it("records the pre-deploy commit before checking out the new one", () => {
+    const prev = workflow.indexOf('export PREV_SHA="$(git rev-parse HEAD)"');
+    const checkout = workflow.indexOf(
+      'git checkout --quiet --force "$TARGET_SHA"',
+    );
+    expect(prev).toBeGreaterThanOrEqual(0);
+    expect(prev).toBeLessThan(checkout);
+  });
+
   it("refuses to silently discard local changes on the deploy checkout", () => {
     expect(script).toMatch(/refusing to discard them/);
     expect(script).toMatch(
@@ -107,36 +116,79 @@ describe("H5 — immutable image tags", () => {
 describe("H5 — automatic rollback", () => {
   const script = read("scripts/deploy.sh");
 
-  it("records the running image before replacing it", () => {
+  it("records every running image before replacing it", () => {
     expect(script).toMatch(/PREV_APP_IMAGE_ID=/);
+    expect(script).toMatch(/PREV_CADDY_IMAGE_ID=/);
+    expect(script).toMatch(/PREV_REDIS_IMAGE_ID=/);
     expect(script).toMatch(/docker inspect --format='\{\{\.Image\}\}'/);
   });
 
-  it("defines a health waiter and a rollback helper", () => {
+  it("defines health waiters and a whole-stack rollback helper", () => {
     expect(script).toMatch(/wait_for_app_health\(\)/);
-    expect(script).toMatch(/rollback_app\(\)/);
+    expect(script).toMatch(/wait_for_edge\(\)/);
+    expect(script).toMatch(/rollback_stack\(\)/);
   });
 
-  it("re-tags the previous image and recreates the app from it", () => {
+  it("restores redis, app, and caddy from the last good images", () => {
     expect(script).toMatch(
-      /docker tag "\$PREV_APP_IMAGE_ID" "\$\{APP_IMAGE_REPO\}:rollback"/,
+      /docker tag "\$rollback_app_source" "\$\{APP_IMAGE_REPO\}:rollback"/,
     );
     expect(script).toMatch(
       /IMAGE_TAG=rollback \$COMPOSE_CMD up -d --no-deps --force-recreate app/,
     );
+    expect(script).toMatch(/--no-deps --force-recreate redis/);
+    expect(script).toMatch(/--no-deps --force-recreate caddy/);
+  });
+
+  it("brings the stack back in dependency order, edge last", () => {
+    const redis = script.indexOf("Rollback: recreating Redis");
+    const app = script.indexOf("Rollback: recreating the app");
+    const caddy = script.indexOf("Rollback: recreating Caddy");
+    expect(redis).toBeGreaterThanOrEqual(0);
+    expect(app).toBeGreaterThan(redis);
+    expect(caddy).toBeGreaterThan(app);
   });
 
   it("rolls back when the new container fails health", () => {
-    const failedHealth = script.indexOf("if ! wait_for_app_health; then");
-    expect(failedHealth).toBeGreaterThanOrEqual(0);
-    const rollback = script.indexOf("if rollback_app; then", failedHealth);
-    expect(rollback).toBeGreaterThan(failedHealth);
+    expect(script).toMatch(
+      /if ! wait_for_app_health; then[\s\S]*?fail_deploy "app unhealthy"/,
+    );
   });
 
-  it("rolls back when compose cannot start the new container", () => {
-    const upFailure = script.indexOf('if ! $COMPOSE_CMD up -d --remove-orphans');
-    expect(upFailure).toBeGreaterThanOrEqual(0);
-    expect(script.indexOf("rollback_app", upFailure)).toBeGreaterThan(upFailure);
+  it("rolls back on any unexpected failure after the stack is touched", () => {
+    expect(script).toMatch(/trap on_exit EXIT/);
+    expect(script).toMatch(/STACK_TOUCHED=true/);
+    expect(script).toMatch(/rollback_stack "unexpected failure/);
+  });
+
+  it("starts services in dependency order, never a blind full-stack up", () => {
+    const redis = script.indexOf("Starting Redis (rate limiter) first");
+    const app = script.indexOf("Starting the app with image");
+    const caddy = script.indexOf("Starting Caddy last");
+    expect(redis).toBeGreaterThanOrEqual(0);
+    expect(app).toBeGreaterThan(redis);
+    expect(caddy).toBeGreaterThan(app);
+    expect(script).not.toMatch(/COMPOSE_CMD up -d --remove-orphans/);
+    expect(script).not.toMatch(/COMPOSE_CMD up -d --build/);
+  });
+
+  it("validates compose and the Caddyfile before touching the edge", () => {
+    const composeCheck = script.indexOf("validate_compose || exit 1");
+    const caddyCheck = script.indexOf("validate_caddyfile || exit 1");
+    const firstService = script.indexOf("STACK_TOUCHED=true");
+    expect(composeCheck).toBeGreaterThanOrEqual(0);
+    expect(caddyCheck).toBeGreaterThanOrEqual(0);
+    expect(composeCheck).toBeLessThan(firstService);
+    expect(caddyCheck).toBeLessThan(firstService);
+    expect(script).toMatch(/docker run --rm --network none --env-file \.env/);
+  });
+
+  it("persists the last known-good stack only after full verification", () => {
+    const edge = script.indexOf("if ! wait_for_edge; then");
+    const save = script.indexOf("save_good_state");
+    expect(edge).toBeGreaterThanOrEqual(0);
+    expect(save).toBeGreaterThan(edge);
+    expect(script).toMatch(/DEPLOY_COMPLETE=true/);
   });
 });
 

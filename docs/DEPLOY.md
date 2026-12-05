@@ -220,13 +220,24 @@ renew silently takes the whole site down when it expires, and the
 Every push to `main` builds an immutable image tagged with the **full commit
 SHA** (`ghcr.io/jatinchaurasiya/shipsprint:sha-<full-sha>`) and deploys exactly
 that tag. There is no mutable `latest` in production: `scripts/deploy.sh`
-derives the tag from the commit checked out on the server and records the image
-the healthy container is currently running before replacing it.
+derives the tag from the commit checked out on the server.
 
-If the new container fails `/api/health` (or exits), the script automatically
-re-tags the previous image as `:rollback`, starts it, and re-runs the health
-check. The job still fails, so the bad deploy is visible, but production is
-left on the last healthy image.
+The rollout is ordered and fail-closed:
+
+1. **Validate first.** `docker compose config -q` and a real
+   `caddy validate` run in the production Caddy image. Nothing that is already
+   serving is touched until both pass.
+2. **Redis**, then wait for its health check.
+3. **App**, then probe `/api/health` inside the container.
+4. **Caddy last**, recreated only after the app is healthy, then verify
+   `http://` redirects to `https://` and `https://<root>/api/health` returns
+   200 through the published edge.
+
+A failed service never leaves the edge half-replaced. The script keeps a
+`.deploy-state/` snapshot (compose file, Caddyfile, and exact image IDs) after
+every fully verified deploy. On failure it restores that snapshot and recreates
+Redis, app, and Caddy in the same order, so the site keeps serving the last
+known-good stack. The CI job still fails, so the bad deploy is visible.
 
 To roll back manually after a deploy that is healthy but functionally wrong:
 
@@ -240,13 +251,14 @@ docker compose exec -T app \
 ```
 
 If the image is no longer in the registry but the container or image is still
-on disk, re-tag it and start that instead:
+on disk, use the last known-good snapshot:
 
 ```bash
-docker images ghcr.io/jatinchaurasiya/shipsprint
+cd ~/shipsprint
+cat .deploy-state/manifest.env             # GOOD_COMMIT + image IDs
 docker tag ghcr.io/jatinchaurasiya/shipsprint:sha-<old-sha> \
   ghcr.io/jatinchaurasiya/shipsprint:rollback
-IMAGE_TAG=rollback docker compose up -d --no-deps app
+IMAGE_TAG=rollback docker compose up -d --no-deps --force-recreate app
 ```
 
 Never deploy `:latest` by hand. A rollback is only deterministic if every
