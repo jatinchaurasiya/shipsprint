@@ -1,6 +1,7 @@
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 import { NextResponse, type NextRequest } from "next/server";
 import { classifyHost } from "@/proxy";
+import { requestHost } from "@/lib/sitemap";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolvePublicSite } from "@/lib/site-lookup";
 import { canUseAiDiscovery } from "@/lib/plans";
@@ -11,7 +12,7 @@ export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "shipsprint.site";
-  const rawHost = request.headers.get("host") || "";
+  const rawHost = requestHost(request.headers);
   const classified = classifyHost(rawHost);
 
   if (classified.kind === "app" || !classified.value) {

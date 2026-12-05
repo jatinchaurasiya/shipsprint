@@ -2,6 +2,7 @@
 import type { MetadataRoute } from "next";
 import { headers } from "next/headers";
 import { classifyHost } from "@/proxy";
+import { requestHost } from "@/lib/sitemap";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolvePublicSite } from "@/lib/site-lookup";
 import { canUseAiDiscovery } from "@/lib/plans";
@@ -15,7 +16,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
 
   try {
     const reqHeaders = await headers();
-    const rawHost = reqHeaders.get("host") || "";
+    const rawHost = requestHost(reqHeaders);
     const classified = classifyHost(rawHost);
 
     // If request is on a customer domain or customer subdomain
@@ -105,9 +106,20 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
       };
     }
   } catch (err) {
-    logger.warn("robots.txt dynamic evaluation failed, falling back to root platform rules", {
+    // M5f: fail restrictive. The old code fell through to the platform's
+    // permissive rules on a customer-host lookup error, exposing a draft's
+    // robots policy as fully open during a transient DB failure.
+    logger.warn("robots.txt dynamic evaluation failed; failing restrictive", {
       error: err instanceof Error ? err.message : String(err),
     });
+    return {
+      rules: [
+        {
+          userAgent: "*",
+          disallow: "/",
+        },
+      ],
+    };
   }
 
   // Root platform robots.txt (shipsprint.site)

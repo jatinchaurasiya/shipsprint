@@ -5,6 +5,24 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { resolvePublicSite } from "@/lib/site-lookup";
 import { logger } from "@/lib/logger";
 
+/**
+ * The public hostname for this request.
+ *
+ * M5e: every surface (proxy, pages, robots, sitemaps, llms.txt) must classify
+ * the SAME host. The proxy prefers `x-forwarded-host` (proxy.ts), so the
+ * metadata routes do too; reading only `host` let a proxy that rewrites Host
+ * serve one site's page with another site's robots/sitemap.
+ */
+export function requestHost(headers: {
+  get(name: string): string | null;
+}): string {
+  return (
+    headers.get("x-forwarded-host") ||
+    headers.get("host") ||
+    ""
+  );
+}
+
 export function escapeXml(unsafe: string): string {
   return unsafe.replace(/[<>&'"]/g, (c) => {
     switch (c) {
@@ -119,9 +137,10 @@ export async function resolveSitemapEntries(
           ? `https://${site.custom_domain}`
           : `https://${site.slug}.${rootDomain}`;
 
-        const siteLastMod = site.updated_at
-          ? new Date(site.updated_at)
-          : new Date();
+        // M5d: deterministic lastmod. `updated_at` is the real signal; only
+        // fall back to `created_at`, never to now(), which made every page
+        // without updated_at look freshly modified on every crawl.
+        const siteLastMod = new Date(site.updated_at || site.created_at);
 
         // Extract high-res media for Google Image search crawling
         const imageSet = new Set<string>();
@@ -157,19 +176,26 @@ export async function resolveSitemapEntries(
           },
         ];
 
-        // Standard legal & support pages
+        // M5b: only advertise standard pages that actually exist AND are
+        // published. The old code emitted privacy/terms/support/imprint for
+        // every site (imprint is not even a default page), so sitemaps
+        // advertised 404s and unpublished legal pages.
+        const contentPages = site.content?.pages || [];
         const standardSlugs = ["privacy", "terms", "support", "imprint"];
         for (const slug of standardSlugs) {
+          const page = contentPages.find((p) => p.slug === slug);
+          if (!page || page.is_published === false) continue;
+
           customerRoutes.push({
             url: `${canonicalOrigin}/${slug}`,
-            lastModified: siteLastMod,
+            lastModified: page.updated_at
+              ? new Date(page.updated_at)
+              : siteLastMod,
             changeFrequency: "monthly",
             priority: 0.5,
           });
         }
 
-        // Custom published pages & blog posts
-        const contentPages = site.content?.pages || [];
         const hasBlogPosts = contentPages.some(
           (p) => p.page_type === "blog" && p.is_published !== false
         );
@@ -250,16 +276,21 @@ export async function resolveSitemapEntries(
     const supabase = createAdminClient();
     const { data: publishedSites } = await supabase
       .from("sites")
-      .select("slug, custom_domain, updated_at")
+      .select("slug, custom_domain, updated_at, created_at")
       .eq("status", "published")
       .limit(200);
 
-    // Only include subdomains belonging to root domain to avoid cross-domain sitemap warnings from Google
+    // M5c: a site with a custom domain is served at that domain, not at its
+    // subdomain (which may redirect or 404). Listing it under the subdomain
+    // produces cross-domain sitemap warnings. M5d: lastmod is updated_at,
+    // falling back to created_at, never to now().
     const siteRoutes: MetadataRoute.Sitemap = (publishedSites || [])
-      .filter((site) => Boolean(site.slug))
+      .filter((site) => Boolean(site.slug) || Boolean(site.custom_domain))
       .map((site) => ({
-        url: `https://${site.slug}.${rootDomain}`,
-        lastModified: site.updated_at ? new Date(site.updated_at) : new Date(),
+        url: site.custom_domain
+          ? `https://${site.custom_domain}`
+          : `https://${site.slug}.${rootDomain}`,
+        lastModified: new Date(site.updated_at || site.created_at),
         changeFrequency: "weekly" as const,
         priority: 0.7,
       }));

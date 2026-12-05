@@ -9,7 +9,7 @@ import { SiteRenderer } from "@/components/renderer/site-renderer";
 import type { Site } from "@/types/database";
 import { generateSchemaOrgJsonLd, safeJsonLdStringify } from "@/lib/ai-discovery";
 import Link from "next/link";
-import { Eye, ArrowLeft, Globe } from "lucide-react";
+import { Eye } from "lucide-react";
 import { headers } from "next/headers";
 import { classifyHost } from "@/proxy";
 
@@ -109,27 +109,10 @@ export default async function PublicSitePage({ params }: SitePageProps) {
   const { slug } = await params;
   const resolved = await getSiteBySlugOrDomain(slug);
 
+  // M5a: an unknown host is a real 404, not a 200 "Page Not Found" body.
+  // Crawlers were indexing soft-404s and wasting crawl budget.
   if (!resolved) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-[#fafafa] dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 text-center font-sans">
-        <div className="w-16 h-16 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-600 mb-6 shadow-sm">
-          <Globe className="w-8 h-8" />
-        </div>
-        <h1 className="text-2xl font-bold tracking-tight mb-2">
-          Page Not Found
-        </h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-md mb-8">
-          The landing page you are looking for does not exist, or the address was entered incorrectly.
-        </p>
-        <Link
-          href={appOrigin()}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold shadow-sm transition-colors"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to ShipSprint</span>
-        </Link>
-      </div>
-    );
+    notFound();
   }
 
   // The site row alone decides whether this page exists; the plan below only

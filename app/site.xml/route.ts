@@ -1,6 +1,6 @@
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 import { NextResponse, type NextRequest } from "next/server";
-import { resolveSitemapEntries, formatSitemapXml } from "@/lib/sitemap";
+import { requestHost, resolveSitemapEntries, formatSitemapXml } from "@/lib/sitemap";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  * namespaces and correct caching directives.
  */
 export async function GET(request: NextRequest) {
-  const host = request.headers.get("host") || "";
+  const host = requestHost(request.headers);
   const entries = await resolveSitemapEntries(host);
   const xml = formatSitemapXml(entries);
 
@@ -20,7 +20,9 @@ export async function GET(request: NextRequest) {
       "Content-Type": "application/xml; charset=utf-8",
       "Cache-Control":
         "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400",
-      "X-Robots-Tag": "noindex",
+      // M5g: a sitemap is machine-readable, but advertising it in robots.txt
+      // while marking it noindex is contradictory. Sitemaps are not indexed
+      // documents; the header only told crawlers to ignore the file itself.
     },
   });
 }
