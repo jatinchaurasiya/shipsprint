@@ -126,21 +126,32 @@ export default async function HomePage() {
       name: "Free",
       price: "0",
       priceCurrency: "USD",
+      availability: "https://schema.org/OnlineOnly",
       url: "https://shipsprint.site/signup",
     },
     ...tiers.flatMap((tier) => {
-      if (!tier.monthly) return [];
-      return [
-        {
+      const items: Record<string, unknown>[] = [];
+      if (tier.monthly) {
+        items.push({
           "@type": "Offer",
-          name: tier.plan.name,
+          name: `${tier.plan.name} (Monthly)`,
           price: (tier.monthly.price_cents / 100).toFixed(2),
           priceCurrency: "USD",
-          url: tier.yearly
-            ? `https://shipsprint.site/signup?plan=${tier.yearly.id}`
-            : "https://shipsprint.site/signup",
-        },
-      ];
+          availability: "https://schema.org/OnlineOnly",
+          url: `https://shipsprint.site/signup?plan=${tier.monthly.id}`,
+        });
+      }
+      if (tier.yearly) {
+        items.push({
+          "@type": "Offer",
+          name: `${tier.plan.name} (Yearly)`,
+          price: (tier.yearly.price_cents / 100).toFixed(2),
+          priceCurrency: "USD",
+          availability: "https://schema.org/OnlineOnly",
+          url: `https://shipsprint.site/signup?plan=${tier.yearly.id}`,
+        });
+      }
+      return items;
     }),
   ];
 
@@ -522,7 +533,7 @@ export default async function HomePage() {
               Simple pricing for makers.
             </h2>
             <p className="mt-3 max-w-[60ch] text-sm text-[#505050] sm:text-base dark:text-zinc-300">
-              Start free. Upgrade when your portfolio grows.
+              Start free. Upgrade when your portfolio grows. All prices in USD.
             </p>
             {pricingUnavailable && (
               <p

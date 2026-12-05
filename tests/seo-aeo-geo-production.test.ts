@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildPlatformEntityGraph } from "@/components/seo/json-ld";
+import {
+  buildPlatformEntityGraph,
+  buildSubpageEntityGraph,
+} from "@/components/seo/json-ld";
 import { auditCopy } from "@/lib/slop-detector";
 
 vi.mock("server-only", () => ({}));
@@ -112,17 +115,39 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     expect(first.every((e) => e.url.startsWith("https://shipsprint.site/"))).toBe(true);
   });
 
-  it("JSON-LD entity graph links Organization, WebSite, and SoftwareApplication without fake ratings", () => {
+  it("JSON-LD entity graph links Organization, WebSite, and SoftwareApplication without fake ratings or PostalAddress", () => {
     const graph = buildPlatformEntityGraph([
-      { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD" },
+      {
+        "@type": "Offer",
+        name: "Free",
+        price: "0",
+        priceCurrency: "USD",
+        availability: "https://schema.org/OnlineOnly",
+      },
     ]) as { "@graph": Array<Record<string, unknown>> };
     const types = graph["@graph"].map((n) => n["@type"]);
     expect(types).toContain("Organization");
     expect(types).toContain("WebSite");
     expect(types).toContain("SoftwareApplication");
+    const org = graph["@graph"].find((n) => n["@type"] === "Organization") as Record<string, unknown>;
+    expect(org.legalName).toBe("ShipSprint Operations");
+    expect((org.founder as Record<string, unknown>)?.name).toBe("Jatin Chaurasiya");
+    expect((org.foundingLocation as Record<string, unknown>)?.name).toBe("India");
+    expect(org.areaServed).toBe("Worldwide");
     const serialized = JSON.stringify(graph);
     expect(serialized).toContain("https://shipsprint.site/#organization");
     expect(serialized).not.toContain("aggregateRating");
+    expect(serialized).not.toContain("PostalAddress");
+
+    const subGraph = buildSubpageEntityGraph([
+      { name: "Home", url: "https://shipsprint.site/" },
+      { name: "Imprint / Legal Notice", url: "https://shipsprint.site/imprint" },
+    ]) as { "@graph": Array<Record<string, unknown>> };
+    expect(subGraph["@graph"].map((n) => n["@type"])).toEqual([
+      "Organization",
+      "WebSite",
+      "BreadcrumbList",
+    ]);
   });
 
   it("root metadata copy passes slop quality check", () => {

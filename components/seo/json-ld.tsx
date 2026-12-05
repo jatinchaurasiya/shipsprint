@@ -17,9 +17,51 @@ export function JsonLdScript({ data }: { data: Record<string, unknown> }) {
   );
 }
 
-export function buildBreadcrumbJsonLd(items: BreadcrumbItem[]): Record<string, unknown> {
+const PLATFORM_ENTITY_DESCRIPTION =
+  "ShipSprint: no-code app landing page builder for indie iOS and Android developers.";
+
+export function buildOrganizationNode(): Record<string, unknown> {
+  const baseUrl = `${LEGAL_ENTITY.website}/`;
+
   return {
-    "@context": "https://schema.org",
+    "@type": "Organization",
+    "@id": `${baseUrl}#organization`,
+    name: LEGAL_ENTITY.brand,
+    legalName: LEGAL_ENTITY.tradingName,
+    url: baseUrl,
+    description: PLATFORM_ENTITY_DESCRIPTION,
+    founder: {
+      "@type": "Person",
+      name: LEGAL_ENTITY.operatorName,
+    },
+    foundingLocation: {
+      "@type": "Country",
+      name: LEGAL_ENTITY.country,
+    },
+    areaServed: "Worldwide",
+    contactPoint: [
+      {
+        "@type": "ContactPoint",
+        contactType: "customer support",
+        email: LEGAL_ENTITY.supportEmail,
+      },
+      {
+        "@type": "ContactPoint",
+        contactType: "legal",
+        email: LEGAL_ENTITY.legalEmail,
+      },
+    ],
+    logo: {
+      "@type": "ImageObject",
+      url: `${LEGAL_ENTITY.website}/logo.png`,
+      width: 796,
+      height: 133,
+    },
+  };
+}
+
+export function buildBreadcrumbNode(items: BreadcrumbItem[]): Record<string, unknown> {
+  return {
     "@type": "BreadcrumbList",
     itemListElement: items.map((item, idx) => ({
       "@type": "ListItem",
@@ -30,54 +72,40 @@ export function buildBreadcrumbJsonLd(items: BreadcrumbItem[]): Record<string, u
   };
 }
 
-export function buildPlatformEntityGraph(offers: Record<string, unknown>[]): Record<string, unknown> {
+export function buildSubpageEntityGraph(items: BreadcrumbItem[]): Record<string, unknown> {
   const baseUrl = `${LEGAL_ENTITY.website}/`;
-  const description =
-    "ShipSprint: no-code app landing page builder for indie iOS and Android developers.";
-
   return {
     "@context": "https://schema.org",
     "@graph": [
-      {
-        "@type": "Organization",
-        "@id": `${baseUrl}#organization`,
-        name: LEGAL_ENTITY.brand,
-        legalName: LEGAL_ENTITY.tradingName,
-        url: baseUrl,
-        description,
-        founder: {
-          "@type": "Person",
-          name: LEGAL_ENTITY.operatorName,
-        },
-        address: {
-          "@type": "PostalAddress",
-          addressCountry: "IN",
-        },
-        contactPoint: [
-          {
-            "@type": "ContactPoint",
-            contactType: "customer support",
-            email: LEGAL_ENTITY.supportEmail,
-          },
-          {
-            "@type": "ContactPoint",
-            contactType: "legal",
-            email: LEGAL_ENTITY.legalEmail,
-          },
-        ],
-        logo: {
-          "@type": "ImageObject",
-          url: `${LEGAL_ENTITY.website}/logo.png`,
-          width: 796,
-          height: 133,
-        },
-      },
+      buildOrganizationNode(),
       {
         "@type": "WebSite",
         "@id": `${baseUrl}#website`,
         url: baseUrl,
         name: LEGAL_ENTITY.brand,
-        description,
+        description: PLATFORM_ENTITY_DESCRIPTION,
+        publisher: {
+          "@id": `${baseUrl}#organization`,
+        },
+      },
+      buildBreadcrumbNode(items),
+    ],
+  };
+}
+
+export function buildPlatformEntityGraph(offers: Record<string, unknown>[]): Record<string, unknown> {
+  const baseUrl = `${LEGAL_ENTITY.website}/`;
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      buildOrganizationNode(),
+      {
+        "@type": "WebSite",
+        "@id": `${baseUrl}#website`,
+        url: baseUrl,
+        name: LEGAL_ENTITY.brand,
+        description: PLATFORM_ENTITY_DESCRIPTION,
         publisher: {
           "@id": `${baseUrl}#organization`,
         },
@@ -87,9 +115,18 @@ export function buildPlatformEntityGraph(offers: Record<string, unknown>[]): Rec
         "@id": `${baseUrl}#software`,
         name: LEGAL_ENTITY.brand,
         url: baseUrl,
-        description,
+        description: PLATFORM_ENTITY_DESCRIPTION,
         applicationCategory: "BusinessApplication",
         operatingSystem: "Web",
+        image: `${LEGAL_ENTITY.website}/og-image.jpg`,
+        screenshot: `${LEGAL_ENTITY.website}/shipsprint-phone-mockup.png`,
+        featureList: [
+          "No-code iOS and Android app landing pages",
+          "Official App Store and Google Play badges with QR codes",
+          "Real iPhone device preview frames",
+          "Custom domains with automatic Let's Encrypt TLS",
+          "Cookieless store tap tracking",
+        ],
         publisher: {
           "@id": `${baseUrl}#organization`,
         },

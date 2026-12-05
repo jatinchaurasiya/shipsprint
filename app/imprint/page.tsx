@@ -3,7 +3,7 @@ import { ShipSprintLogo } from "@/components/brand/logo";
 import { ArrowLeft, Building2 } from "lucide-react";
 import type { Metadata } from "next";
 import { CONTACT_MAILTO, LEGAL_ENTITY } from "@/lib/legal-entity";
-import { JsonLdScript, buildBreadcrumbJsonLd } from "@/components/seo/json-ld";
+import { JsonLdScript, buildSubpageEntityGraph } from "@/components/seo/json-ld";
 import { buildMarketingMetadata } from "@/lib/seo-metadata";
 
 export const metadata: Metadata = buildMarketingMetadata({
@@ -20,7 +20,7 @@ export default function ImprintPage() {
   return (
     <div className="min-h-screen bg-[#fafafa] dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900 font-sans">
       <JsonLdScript
-        data={buildBreadcrumbJsonLd([
+        data={buildSubpageEntityGraph([
           { name: "Home", url: `${LEGAL_ENTITY.website}/` },
           { name: "Imprint / Legal Notice", url: `${LEGAL_ENTITY.website}/imprint` },
         ])}
