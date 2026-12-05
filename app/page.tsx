@@ -5,7 +5,11 @@ import Link from "next/link";
 import { ShipSprintLogo } from "@/components/brand/logo";
 import { SiteFooter } from "@/components/brand/site-footer";
 import { unstable_cache } from "next/cache";
-import { fetchCatalogue, groupTiers } from "@/lib/catalogue";
+import {
+  fetchCatalogue,
+  groupTiers,
+  type CatalogueResult,
+} from "@/lib/catalogue";
 import { fetchPlatformMetrics } from "@/lib/metrics";
 import { FREE_PLAN, formatPrice, PLAN_FEATURES, planForDisplay } from "@/lib/plans";
 import { yearlySavingPercent } from "@/types/billing";
@@ -15,11 +19,40 @@ import { ArrowRight, Check, Star } from "lucide-react";
  * Prices come from the `products` table, not from literals in this file.
  * Cached for five minutes so the marketing page stays a static, cacheable
  * document rather than a per-request render.
+ *
+ * M1: a failed fetch is thrown so it is not cached for the whole window, and
+ * the page catches it and renders an explicit unavailable state. The page can
+ * never silently degrade to free-only pricing.
  */
-const getCatalogue = unstable_cache(fetchCatalogue, ["pricing-catalogue"], {
-  revalidate: 300,
-  tags: ["catalogue"],
-});
+class CatalogueUnavailableError extends Error {
+  constructor(readonly result: Extract<CatalogueResult, { ok: false }>) {
+    super(result.detail);
+    this.name = "CatalogueUnavailableError";
+  }
+}
+
+const getCachedCatalogue = unstable_cache(
+  async (): Promise<Extract<CatalogueResult, { ok: true }>> => {
+    const result = await fetchCatalogue();
+    if (!result.ok) throw new CatalogueUnavailableError(result);
+    return result;
+  },
+  ["pricing-catalogue"],
+  { revalidate: 300, tags: ["catalogue"] }
+);
+
+async function getCatalogue(): Promise<CatalogueResult> {
+  try {
+    return await getCachedCatalogue();
+  } catch (error) {
+    if (error instanceof CatalogueUnavailableError) return error.result;
+    return {
+      ok: false,
+      reason: "fetch_failed",
+      detail: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
 
 const getMetrics = unstable_cache(fetchPlatformMetrics, ["platform-metrics"], {
   revalidate: 300,
@@ -27,20 +60,17 @@ const getMetrics = unstable_cache(fetchPlatformMetrics, ["platform-metrics"], {
 });
 
 export default async function HomePage() {
-  const [{ plans, products }, metrics] = await Promise.all([
+  const [catalogue, metrics] = await Promise.all([
     getCatalogue(),
     getMetrics(),
   ]);
 
+  const plans = catalogue.ok ? catalogue.plans : [];
+  const products = catalogue.ok ? catalogue.products : [];
   const freePlan = plans.find((p) => p.id === "free") ?? FREE_PLAN;
 
-  const tiers = groupTiers(plans, products, planForDisplay).map((tier) => ({
-    ...tier,
-    savingPercent: yearlySavingPercent(
-      tier.monthly.price_cents,
-      tier.yearly.price_cents
-    ),
-  }));
+  const { tiers, incomplete } = groupTiers(plans, products, planForDisplay);
+  const pricingUnavailable = !catalogue.ok || incomplete.length > 0;
 
   return (
     <div className="min-h-screen bg-white font-sans text-[#131313] antialiased selection:bg-[#131313] selection:text-white dark:bg-zinc-950 dark:text-zinc-50 dark:selection:bg-zinc-50 dark:selection:text-zinc-950">
@@ -445,6 +475,16 @@ export default async function HomePage() {
           <p className="mt-3 max-w-[60ch] text-sm text-[#505050] sm:text-base dark:text-zinc-300">
             Start free. Upgrade when your portfolio grows.
           </p>
+          {pricingUnavailable && (
+            <p
+              role="status"
+              className="mt-4 max-w-[60ch] rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+            >
+              Live pricing could not be loaded right now. Plan features are
+              shown below; prices and upgrade links will return shortly. If you
+              already have a subscription, nothing changes.
+            </p>
+          )}
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3">
@@ -496,6 +536,14 @@ export default async function HomePage() {
 
           {tiers.map((tier) => {
             const isPro = tier.plan.id === "pro";
+            const priced = Boolean(tier.monthly && tier.yearly);
+            const savingPercent =
+              tier.monthly && tier.yearly
+                ? yearlySavingPercent(
+                    tier.monthly.price_cents,
+                    tier.yearly.price_cents
+                  )
+                : 0;
             return (
               <div
                 key={tier.plan.id}
@@ -514,16 +562,31 @@ export default async function HomePage() {
                   <p className={`text-xs font-semibold tracking-wider uppercase ${isPro ? "text-blue-400" : "text-[#505050] dark:text-zinc-400"}`}>
                     {tier.plan.name}
                   </p>
-                  <p className="mt-2 flex items-baseline gap-1">
-                    <span className="font-display text-4xl font-semibold tracking-tight">
-                      {formatPrice(tier.monthly.price_cents)}
-                    </span>
-                    <span className={`text-xs whitespace-nowrap ${isPro ? "text-zinc-400" : "text-[#505050]"}`}>/ month</span>
-                  </p>
-                  <p className={`mt-1 text-[11px] ${isPro ? "text-zinc-400" : "text-[#505050]"}`}>
-                    or {formatPrice(tier.yearly.price_cents)}/year
-                    {tier.savingPercent ? ` — save ${tier.savingPercent}%` : ""}
-                  </p>
+                  {tier.monthly && tier.yearly ? (
+                    <>
+                      <p className="mt-2 flex items-baseline gap-1">
+                        <span className="font-display text-4xl font-semibold tracking-tight">
+                          {formatPrice(tier.monthly.price_cents)}
+                        </span>
+                        <span className={`text-xs whitespace-nowrap ${isPro ? "text-zinc-400" : "text-[#505050]"}`}>/ month</span>
+                      </p>
+                      <p className={`mt-1 text-[11px] ${isPro ? "text-zinc-400" : "text-[#505050]"}`}>
+                        or {formatPrice(tier.yearly.price_cents)}/year
+                        {savingPercent ? ` — save ${savingPercent}%` : ""}
+                      </p>
+                    </>
+                  ) : (
+                    <p
+                      className={`mt-2 rounded-xl border px-3 py-2 text-xs ${
+                        isPro
+                          ? "border-zinc-700 bg-zinc-900 text-zinc-300"
+                          : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+                      }`}
+                    >
+                      Price temporarily unavailable. You can still create an
+                      account and choose a plan after signing in.
+                    </p>
+                  )}
                   <p className={`mt-3 text-xs ${isPro ? "text-zinc-300" : "text-[#505050] dark:text-zinc-400"}`}>
                     {tier.plan.tagline}
                   </p>
@@ -553,7 +616,7 @@ export default async function HomePage() {
                 </div>
                 <div className="mt-8">
                   <Link
-                    href={`/signup?plan=${tier.yearly.id}`}
+                    href={tier.yearly ? `/signup?plan=${tier.yearly.id}` : "/signup"}
                     data-ml-goal="pricing_cta"
                     data-ml-goal-plan={tier.plan.id}
                     className={
@@ -562,7 +625,7 @@ export default async function HomePage() {
                         : "inline-flex w-full items-center justify-center whitespace-nowrap rounded-full border border-zinc-300 bg-white px-4 py-2.5 text-[13px] font-medium text-[#131313] transition-colors hover:bg-zinc-50 active:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-55 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:hover:bg-zinc-800"
                     }
                   >
-                    Get {tier.plan.name}
+                    {priced ? `Get ${tier.plan.name}` : `Sign up for ${tier.plan.name}`}
                   </Link>
                 </div>
               </div>

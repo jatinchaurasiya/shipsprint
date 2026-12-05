@@ -54,6 +54,13 @@ export async function fetchPlatformMetrics(): Promise<PlatformMetrics> {
       "get_platform_metrics"
     );
 
+    if (rpcError) {
+      // Never silent: a failing RPC is distinguishable from a zero count.
+      logger.error("platform metrics RPC failed", {
+        detail: rpcError.message,
+      });
+    }
+
     if (!rpcError && rpcData && typeof rpcData === "object") {
       const data = rpcData as {
         published_sites?: number;
@@ -83,6 +90,12 @@ export async function fetchPlatformMetrics(): Promise<PlatformMetrics> {
         .eq("is_active", true),
     ]);
 
+    if (sitesRes.error || templatesRes.error) {
+      logger.error("platform metrics count failed", {
+        detail: sitesRes.error?.message ?? templatesRes.error?.message,
+      });
+    }
+
     const publishedCount = sitesRes.count ?? 0;
     const templatesCount = templatesRes.count ?? BUILTIN_TEMPLATES.length;
 
@@ -92,8 +105,8 @@ export async function fetchPlatformMetrics(): Promise<PlatformMetrics> {
       activeTemplates: Math.max(DEFAULT_PLATFORM_METRICS.activeTemplates, templatesCount),
     };
   } catch (error) {
-    logger.warn("platform metrics fetch failed, using defaults", {
-      detail: error instanceof Error ? error.message : undefined,
+    logger.error("platform metrics fetch failed, using defaults", {
+      detail: error instanceof Error ? error.message : String(error),
     });
     return DEFAULT_PLATFORM_METRICS;
   }
