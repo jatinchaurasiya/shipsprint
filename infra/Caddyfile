@@ -28,8 +28,12 @@
 	}
 }
 
+# Exclude immutable hashed Next.js assets, optimized images, and R2 uploads
+# from no-store so browsers cache JS chunks, CSS, @fontsource .woff2 fonts,
+# and uploaded media while dynamic HTML/API routes remain uncached.
 (no_cache) {
-	header Cache-Control "no-store, no-cache, must-revalidate"
+	@dynamic not path /_next/static/* /_next/image* /uploads/*
+	header @dynamic Cache-Control "no-store, no-cache, must-revalidate"
 }
 
 # --- Shared proxy hardening (H8b) --------------------------------------------

@@ -342,6 +342,16 @@ describe("Caddy & DNS Production Verification Suite", () => {
       expect(proxySrc).toContain("buildCsp");
       expect(proxySrc).toContain("generateCspNonce");
     });
+
+    it("preserves immutable caching for /_next/static/* and /_next/image* in Caddyfile", async () => {
+      const fs = await import("fs");
+      const path = await import("path");
+      const caddy = fs.readFileSync(path.resolve(process.cwd(), "infra/Caddyfile"), "utf-8");
+      expect(caddy).toMatch(/@dynamic\s+not\s+path\s+[^\n]*\/_next\/static\/\*/);
+      expect(caddy).toMatch(/@dynamic\s+not\s+path\s+[^\n]*\/_next\/image\*/);
+      expect(caddy).toMatch(/header\s+@dynamic\s+Cache-Control/);
+      expect(caddy).not.toMatch(/\(no_cache\)\s*\{\s*header\s+Cache-Control/);
+    });
   });
 });
 

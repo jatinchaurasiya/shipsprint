@@ -4,17 +4,13 @@ import { headers } from "next/headers";
 // next/font/google was removed: it fetches from fonts.googleapis.com during
 // `next build` and breaks CI/Docker builds (Turbopack:
 // "Can't resolve '@vercel/turbopack-next/internal/font/google/font'").
-// Nexbet studied-DNA: Inter body + Inter Tight display (explicit user override
-// of Hallmark gate 1, which bans Inter as a display face).
+// Core UI fonts loaded globally; marketing/renderer display faces
+// (`plus-jakarta-sans`, `inter-tight`) are imported only by the routes that
+// render `font-display` so auth and dashboard pages skip unused font CSS.
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";
 import "@fontsource/inter/700.css";
-import "@fontsource/inter-tight/500.css";
-import "@fontsource/inter-tight/600.css";
-import "@fontsource/inter-tight/700.css";
-import "@fontsource/plus-jakarta-sans/700.css";
-import "@fontsource/plus-jakarta-sans/800.css";
 import "@fontsource/geist-mono/400.css";
 import "@fontsource/geist-mono/500.css";
 import "./globals.css";

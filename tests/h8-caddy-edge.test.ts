@@ -87,6 +87,16 @@ describe("H8 — proxy.ts and Caddyfile CSP boundary", () => {
     expect(caddy).not.toMatch(/^\s*header\s+Content-Security-Policy\b/m);
   });
 
+  it("Caddyfile excludes immutable static assets, images, and uploads from no_cache", () => {
+    const noCacheBlock = caddy.match(/\(no_cache\)\s*\{[\s\S]*?\n\}/);
+    expect(noCacheBlock, "no_cache snippet must exist").not.toBeNull();
+    const snippet = noCacheBlock![0];
+    expect(snippet).toMatch(/@dynamic\s+not\s+path\s+[^\n]*\/_next\/static\/\*/);
+    expect(snippet).toMatch(/@dynamic\s+not\s+path\s+[^\n]*\/_next\/image\*/);
+    expect(snippet).toMatch(/@dynamic\s+not\s+path\s+[^\n]*\/uploads\/\*/);
+    expect(snippet).toMatch(/header\s+@dynamic\s+Cache-Control\s+"no-store,\s*no-cache,\s*must-revalidate"/);
+  });
+
   it("proxy.ts injects per-request x-nonce and Content-Security-Policy via buildCsp", () => {
     expect(proxySrc).toContain("generateCspNonce");
     expect(proxySrc).toContain("buildCsp");

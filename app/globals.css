@@ -26,9 +26,9 @@
 
 html {
   overflow-x: clip;
-  scroll-behavior: smooth;
-  /* Lenis drives scrolling on the marketing page; without this the native
-     smooth scroll and Lenis fight each other and input latency spikes. */
+  /* Lenis drives smooth scrolling on the marketing surface only; native
+     scroll-behavior: smooth must stay off so it never fights Lenis or delays
+     programmatic scroll resets across dashboard/auth routes. */
   -webkit-text-size-adjust: 100%;
 }
 

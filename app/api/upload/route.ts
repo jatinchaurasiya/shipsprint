@@ -65,12 +65,23 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const limit = await rateLimit({
-    identifier: user.id,
-    bucket: "upload",
-    limit: 20,
-    windowSeconds: 3600,
-  });
+  const [limit, secondary] = await Promise.all([
+    rateLimit({
+      identifier: user.id,
+      bucket: "upload",
+      limit: 20,
+      windowSeconds: 3600,
+    }),
+    // Secondary guard keyed on the caller, so a shared NAT cannot be used to
+    // exhaust the account.
+    rateLimit({
+      identifier: clientKey(request),
+      bucket: "upload-ip",
+      limit: 60,
+      windowSeconds: 3600,
+    }),
+  ]);
+
   if (!limit.success) {
     return NextResponse.json(
       { error: "Upload limit reached. Try again later." },
@@ -78,14 +89,6 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Secondary guard keyed on the caller, so a shared NAT cannot be used to
-  // exhaust the account.
-  const secondary = await rateLimit({
-    identifier: clientKey(request),
-    bucket: "upload-ip",
-    limit: 60,
-    windowSeconds: 3600,
-  });
   if (!secondary.success) {
     return NextResponse.json(
       { error: "Too many uploads from this network. Try again later." },
