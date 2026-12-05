@@ -57,7 +57,7 @@ export interface ViewportConfig {
 export const VIEWPORT_CONFIGS: Record<ViewportMode, ViewportConfig> = {
   desktop: {
     name: "Desktop",
-    widthClass: "w-full max-w-6xl",
+    widthClass: "w-full",
     maxHeightClass: "max-h-full",
     label: "preview.shipsprint.site",
     dimensions: "Fluid",

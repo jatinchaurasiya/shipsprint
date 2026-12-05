@@ -19,12 +19,9 @@ import {
   CheckCircle2,
   PanelLeftClose,
   PanelLeftOpen,
-  Lock,
   Signal,
   Wifi,
   Battery,
-  Maximize2,
-  Minimize2,
 } from "lucide-react";
 import {
   type ViewportMode,
@@ -47,7 +44,6 @@ export function LivePreview({
   onToggleSidebar,
 }: LivePreviewProps) {
   const [deviceMode, setDeviceMode] = useState<ViewportMode>("desktop");
-  const [desktopMode, setDesktopMode] = useState<"fit" | "fluid">("fit");
   const [scaleMode, setScaleMode] = useState<"fit" | "actual">("fit");
   const [scrolledToTop, setScrolledToTop] = useState(false);
 
@@ -79,14 +75,6 @@ export function LivePreview({
     return () => ro.disconnect();
   }, []);
 
-  // Proportional scale factor for Desktop (1200px widescreen)
-  const desktopScale = useMemo(() => {
-    if (!canvasSize.width || canvasSize.width <= 0) return 1;
-    const availWidth = Math.max(320, canvasSize.width - 24);
-    if (availWidth >= 1200) return 1;
-    return Math.min(1, Math.max(0.35, Number((availWidth / 1200).toFixed(3))));
-  }, [canvasSize.width]);
-
   // Proportional scale factor for Tablet iPad (800px × 1056px outer frame)
   const tabletScale = useMemo(() => {
     if (scaleMode === "actual") return 1;
@@ -110,12 +98,10 @@ export function LivePreview({
   }, [canvasSize.width, canvasSize.height, scaleMode]);
 
   const activeScale = useMemo(() => {
-    if (deviceMode === "desktop") {
-      return desktopMode === "fit" ? desktopScale : 1;
-    }
+    if (deviceMode === "desktop") return 1;
     if (deviceMode === "tablet") return tabletScale;
     return mobileScale;
-  }, [deviceMode, desktopMode, desktopScale, tabletScale, mobileScale]);
+  }, [deviceMode, tabletScale, mobileScale]);
 
   const handleScrollToTop = useCallback(() => {
     if (scrollContainerRef.current) {
@@ -180,7 +166,7 @@ export function LivePreview({
             type="button"
             onClick={() => setDeviceMode("desktop")}
             aria-pressed={deviceMode === "desktop"}
-            title="Desktop (Computer / 1200px widescreen)"
+            title="Desktop (100% Fluid)"
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
               deviceMode === "desktop"
                 ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 shadow-xs"
@@ -220,35 +206,9 @@ export function LivePreview({
           </button>
         </div>
 
-        {/* Right: View & Scale Controls + Reset */}
+        {/* Right: Scale Controls (Tablet/Mobile) + Scroll to Top */}
         <div className="flex items-center gap-1.5">
-          {/* Desktop Fit / Fluid Toggle */}
-          {deviceMode === "desktop" ? (
-            <button
-              type="button"
-              onClick={() =>
-                setDesktopMode((prev) => (prev === "fit" ? "fluid" : "fit"))
-              }
-              title={
-                desktopMode === "fit"
-                  ? "Switch to Fluid 100% canvas"
-                  : "Switch to 1200px Desktop Fit"
-              }
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-[11px] font-mono text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors shadow-2xs"
-            >
-              {desktopMode === "fit" ? (
-                <>
-                  <Minimize2 className="w-3 h-3 text-blue-500" />
-                  <span className="hidden xs:inline">1200px Fit</span>
-                </>
-              ) : (
-                <>
-                  <Maximize2 className="w-3 h-3 text-emerald-500" />
-                  <span className="hidden xs:inline">Fluid 100%</span>
-                </>
-              )}
-            </button>
-          ) : (
+          {deviceMode !== "desktop" && (
             /* Tablet/Mobile Fit vs 100% Toggle */
             <button
               type="button"
@@ -288,107 +248,52 @@ export function LivePreview({
       {/* Viewport Canvas Area — Dedicated Container with Single Scroll Authority */}
       <main
         ref={canvasRef}
-        className="flex-1 min-h-0 w-full overflow-hidden flex items-center justify-center relative p-2 sm:p-3"
-        style={{
-          backgroundImage:
-            "radial-gradient(circle, rgba(160, 160, 160, 0.12) 1px, transparent 1px)",
-          backgroundSize: "20px 20px",
-        }}
+        className={`flex-1 min-h-0 w-full overflow-hidden flex items-center justify-center relative ${
+          deviceMode === "desktop" ? "p-0" : "p-2 sm:p-3"
+        }`}
+        style={
+          deviceMode === "desktop"
+            ? undefined
+            : {
+                backgroundImage:
+                  "radial-gradient(circle, rgba(160, 160, 160, 0.12) 1px, transparent 1px)",
+                backgroundSize: "20px 20px",
+              }
+        }
       >
         {/* ======================================================== */}
-        {/* DESKTOP VIEWPORT: 1200px True Widescreen or Fluid Canvas */}
+        {/* DESKTOP VIEWPORT: 100% Fluid Complete-Screen Canvas      */}
         {/* ======================================================== */}
         {deviceMode === "desktop" && (
-          <div
-            className="h-full w-full flex items-center justify-center overflow-hidden"
-            style={{
-              perspective: "1000px",
-            }}
+          <figure
+            className={`h-full max-h-full flex flex-col bg-white dark:bg-zinc-950 overflow-hidden ${activeConfig.widthClass}`}
           >
-            {desktopMode === "fit" ? (
-              /* 1200px Scaled Desktop Window: No squished columns or distorted wraps */
-              <div
-                style={{
-                  width: 1200,
-                  height: canvasSize.height
-                    ? Math.max(500, (canvasSize.height - 24) / desktopScale)
-                    : "100%",
-                  transform: `scale(${desktopScale})`,
-                  transformOrigin: "top center",
-                }}
-                className="flex flex-col rounded-2xl border border-zinc-300/90 dark:border-zinc-800/90 bg-white dark:bg-zinc-950 shadow-2xl overflow-hidden transition-transform duration-150"
-              >
-                {/* Safari / macOS Desktop Chrome Bar */}
-                <header className="h-9 shrink-0 px-4 flex items-center justify-between border-b border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-100/95 dark:bg-zinc-900/95 select-none">
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full bg-[#ff5f56] border border-[#e0443e]/50 shadow-2xs" />
-                    <span className="w-3 h-3 rounded-full bg-[#ffbd2e] border border-[#dea123]/50 shadow-2xs" />
-                    <span className="w-3 h-3 rounded-full bg-[#27c93f] border border-[#1aab29]/50 shadow-2xs" />
-                  </div>
+            <figcaption className="h-8 shrink-0 px-3 sm:px-4 flex items-center justify-between border-b border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/95 dark:bg-zinc-900/95 text-[11px] font-mono text-zinc-600 dark:text-zinc-400 select-none">
+              <span className="truncate">{activeConfig.label}</span>
+              <span className="text-[10px] text-zinc-600 dark:text-zinc-500 font-mono px-1.5 py-0.5 rounded bg-zinc-200/50 dark:bg-zinc-800/50 shrink-0 ml-2">
+                {activeConfig.dimensions}
+              </span>
+            </figcaption>
 
-                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-white dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800/80 text-[11px] font-mono text-zinc-600 dark:text-zinc-400 shadow-2xs min-w-[240px] justify-center">
-                    <Lock className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                    <span className="truncate">{activeConfig.label}</span>
-                  </div>
-
-                  <div className="text-[10px] font-mono text-zinc-500 bg-zinc-200/60 dark:bg-zinc-800/60 px-2 py-0.5 rounded">
-                    1200px Desktop
-                  </div>
-                </header>
-
-                {/* Primary Scroll Container */}
-                <div
-                  ref={scrollContainerRef}
-                  data-lenis-prevent
-                  className="flex-1 min-h-0 overflow-y-auto scrollbar-thin bg-white dark:bg-zinc-950 select-text"
-                  style={{
-                    WebkitOverflowScrolling: "touch",
-                    overscrollBehavior: "contain",
-                    isolation: "isolate",
-                  }}
-                >
-                  <SiteRenderer
-                    content={deferredContent}
-                    plan={plan}
-                    isPreview={true}
-                    theme={theme}
-                    viewport="desktop"
-                  />
-                </div>
-              </div>
-            ) : (
-              /* Fluid Desktop: 100% Canvas Width */
-              <figure
-                className={`h-full max-h-full flex flex-col rounded-xl sm:rounded-2xl border border-zinc-200/90 dark:border-zinc-800/90 bg-white dark:bg-zinc-950 shadow-sm overflow-hidden transition-[max-width,width] duration-200 ease-out ${activeConfig.widthClass}`}
-              >
-                <figcaption className="h-8 shrink-0 px-3 sm:px-4 flex items-center justify-between border-b border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/95 dark:bg-zinc-900/95 text-[11px] font-mono text-zinc-600 dark:text-zinc-400 select-none">
-                  <span className="truncate">{activeConfig.label}</span>
-                  <span className="text-[10px] text-zinc-600 dark:text-zinc-500 font-mono px-1.5 py-0.5 rounded bg-zinc-200/50 dark:bg-zinc-800/50 shrink-0 ml-2">
-                    {activeConfig.dimensions}
-                  </span>
-                </figcaption>
-
-                <div
-                  ref={scrollContainerRef}
-                  data-lenis-prevent
-                  className="flex-1 min-h-0 overflow-y-auto scrollbar-thin bg-white dark:bg-zinc-950 select-text"
-                  style={{
-                    WebkitOverflowScrolling: "touch",
-                    overscrollBehavior: "contain",
-                    isolation: "isolate",
-                  }}
-                >
-                  <SiteRenderer
-                    content={deferredContent}
-                    plan={plan}
-                    isPreview={true}
-                    theme={theme}
-                    viewport="desktop"
-                  />
-                </div>
-              </figure>
-            )}
-          </div>
+            <div
+              ref={scrollContainerRef}
+              data-lenis-prevent
+              className="flex-1 min-h-0 overflow-y-auto scrollbar-thin bg-white dark:bg-zinc-950 select-text"
+              style={{
+                WebkitOverflowScrolling: "touch",
+                overscrollBehavior: "contain",
+                isolation: "isolate",
+              }}
+            >
+              <SiteRenderer
+                content={deferredContent}
+                plan={plan}
+                isPreview={true}
+                theme={theme}
+                viewport="desktop"
+              />
+            </div>
+          </figure>
         )}
 
         {/* ======================================================== */}

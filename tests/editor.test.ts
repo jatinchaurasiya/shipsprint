@@ -111,8 +111,8 @@ describe("Viewport Configuration", () => {
     expect(VIEWPORT_CONFIGS.mobile).toBeDefined();
   });
 
-  it("desktop uses fluid width", () => {
-    expect(VIEWPORT_CONFIGS.desktop.widthClass).toContain("w-full");
+  it("desktop uses unrestricted 100% fluid width", () => {
+    expect(VIEWPORT_CONFIGS.desktop.widthClass).toBe("w-full");
     expect(VIEWPORT_CONFIGS.desktop.dimensions).toBe("Fluid");
     expect(VIEWPORT_CONFIGS.desktop.name).toBe("Desktop");
   });
@@ -230,5 +230,20 @@ describe("Editor Section Tabs Sideways Scroll", () => {
     expect(tabsSrc).toContain('aria-label="Scroll sections right"');
     expect(tabsSrc).toContain("onPointerDown={handlePointerDown}");
     expect(panelSrc).toContain("<SectionTabs");
+  });
+});
+
+describe("Editor LivePreview Desktop 100% Fluid Mode", () => {
+  it("renders desktop preview solely in 100% fluid mode without 1200px scaled fit toggle", () => {
+    const previewSrc = readFileSync(
+      join(process.cwd(), "components/editor/live-preview.tsx"),
+      "utf8"
+    );
+
+    expect(previewSrc).not.toContain("1200px Fit");
+    expect(previewSrc).not.toContain("1200px Desktop");
+    expect(previewSrc).not.toContain("desktopMode");
+    expect(previewSrc).not.toContain("desktopScale");
+    expect(previewSrc).toContain("Desktop (100% Fluid)");
   });
 });
