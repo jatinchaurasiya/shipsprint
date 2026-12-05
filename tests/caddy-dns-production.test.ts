@@ -241,7 +241,7 @@ describe("Caddy & DNS Production Verification Suite", () => {
       expect(res.status).toBe(403);
     });
 
-    it("authorizes registered custom domains and marks active TLS", async () => {
+    it("authorizes verified published custom domains WITHOUT mutating ssl_status (HIGH-2)", async () => {
       const updateMock = vi.fn().mockReturnValue({
         eq: vi.fn().mockResolvedValue({ data: null, error: null }),
       });
@@ -261,7 +261,16 @@ describe("Caddy & DNS Production Verification Suite", () => {
           };
         }
         if (table === "domain_verifications") {
-          return { update: updateMock };
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: { status: "active" },
+                }),
+              }),
+            }),
+            update: updateMock,
+          };
         }
         return {};
       });
@@ -270,8 +279,104 @@ describe("Caddy & DNS Production Verification Suite", () => {
       const req = new NextRequest("http://app:3000/api/caddy/ask?domain=mybrand.com");
       const res = await GET(req);
       expect(res.status).toBe(200);
-      expect(updateMock).toHaveBeenCalledWith(
-        expect.objectContaining({ ssl_status: "active" })
+      expect(updateMock).not.toHaveBeenCalled();
+    });
+
+    it("denies custom domains whose domain_verifications TXT ownership is not verified (HIGH-2)", async () => {
+      for (const status of ["pending_dns", "failed", null]) {
+        adminMock.from.mockImplementation((table: string) => {
+          if (table === "sites") {
+            return {
+              select: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  eq: vi.fn().mockReturnValue({
+                    maybeSingle: vi.fn().mockResolvedValue({
+                      data: { id: "site_unverified", slug: "unv", custom_domain: "unverified.com", status: "published" },
+                    }),
+                  }),
+                }),
+              }),
+            };
+          }
+          if (table === "domain_verifications") {
+            return {
+              select: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: status ? { status } : null,
+                  }),
+                }),
+              }),
+            };
+          }
+          return {};
+        });
+
+        const { GET } = await import("@/app/api/caddy/ask/route");
+        const req = new NextRequest("http://app:3000/api/caddy/ask?domain=unverified.com");
+        const res = await GET(req);
+        expect(res.status, `status=${String(status)} must be denied`).toBe(403);
+      }
+    });
+
+    it("rejects proxied requests carrying X-Forwarded-For or X-Forwarded-Host and enforces CADDY_ASK_SECRET (HIGH-2)", async () => {
+      const { GET } = await import("@/app/api/caddy/ask/route");
+
+      const forwarded = new NextRequest("http://app:3000/api/caddy/ask?domain=shipsprint.site", {
+        headers: { "x-forwarded-for": "1.2.3.4" },
+      });
+      expect((await GET(forwarded)).status).toBe(403);
+
+      const forwardedHost = new NextRequest("http://app:3000/api/caddy/ask?domain=shipsprint.site", {
+        headers: { "x-forwarded-host": "shipsprint.site" },
+      });
+      expect((await GET(forwardedHost)).status).toBe(403);
+
+      process.env.CADDY_ASK_SECRET = "super-secret-ask-token";
+      try {
+        const missingToken = new NextRequest("http://app:3000/api/caddy/ask?domain=shipsprint.site");
+        expect((await GET(missingToken)).status).toBe(403);
+
+        const wrongToken = new NextRequest(
+          "http://app:3000/api/caddy/ask?domain=shipsprint.site&token=wrong"
+        );
+        expect((await GET(wrongToken)).status).toBe(403);
+
+        const validQueryToken = new NextRequest(
+          "http://app:3000/api/caddy/ask?domain=shipsprint.site&token=super-secret-ask-token"
+        );
+        expect((await GET(validQueryToken)).status).toBe(200);
+      } finally {
+        delete process.env.CADDY_ASK_SECRET;
+      }
+    });
+
+    it("rate-limits per normalized domain rather than a shared unknown client bucket (HIGH-2)", async () => {
+      const { rateLimit } = await import("@/lib/rate-limit");
+      const { GET } = await import("@/app/api/caddy/ask/route");
+
+      const req = new NextRequest("http://app:3000/api/caddy/ask?domain=MYBRAND.COM");
+      adminMock.from.mockImplementation((table: string) => {
+        if (table === "sites") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({ data: null }),
+                }),
+              }),
+            }),
+          };
+        }
+        return {};
+      });
+
+      await GET(req);
+      expect(rateLimit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          identifier: "mybrand.com",
+          bucket: "caddy-ask-domain",
+        })
       );
     });
 
@@ -351,6 +456,14 @@ describe("Caddy & DNS Production Verification Suite", () => {
       expect(caddy).toMatch(/@dynamic\s+not\s+path\s+[^\n]*\/_next\/image\*/);
       expect(caddy).toMatch(/header\s+@dynamic\s+Cache-Control/);
       expect(caddy).not.toMatch(/\(no_cache\)\s*\{\s*header\s+Cache-Control/);
+    });
+
+    it("blocks /api/caddy/ask from public proxy blocks in Caddyfile (HIGH-2)", async () => {
+      const fs = await import("fs");
+      const path = await import("path");
+      const caddy = fs.readFileSync(path.resolve(process.cwd(), "infra/Caddyfile"), "utf-8");
+      expect(caddy).toMatch(/@internal_ask\s+path\s+\/api\/caddy\/ask\s+\/api\/caddy\/ask\/\*/);
+      expect(caddy).toMatch(/respond\s+@internal_ask\s+403/);
     });
   });
 });

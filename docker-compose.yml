@@ -53,6 +53,7 @@ services:
       # Provider token for DNS-01, which is the only challenge that can
       # validate a wildcard name.
       CF_API_TOKEN: ${CF_API_TOKEN:?set CF_API_TOKEN}
+      CADDY_ASK_SECRET: ${CADDY_ASK_SECRET:-}
     depends_on:
       app:
         condition: service_healthy
@@ -127,6 +128,7 @@ services:
       SERVER_IPV4: ${SERVER_IPV4:-}
       DOMAIN_VERIFY_PREFIX: _shipverify
       ACME_CONTACT_EMAIL: ${ACME_CONTACT_EMAIL:?}
+      CADDY_ASK_SECRET: ${CADDY_ASK_SECRET:-}
       CRON_SECRET: ${CRON_SECRET:?}
       SENTRY_DSN: ${SENTRY_DSN:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}

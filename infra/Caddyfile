@@ -16,7 +16,7 @@
 {
 	email {$ACME_CONTACT_EMAIL}
 	on_demand_tls {
-		ask http://app:3000/api/caddy/ask
+		ask http://app:3000/api/caddy/ask?token={$CADDY_ASK_SECRET:}
 	}
 }
 
@@ -41,6 +41,11 @@
 # per-handler caps (8MB upload, 8KB API) still apply. read/write timeouts bound
 # how long a slow client can hold an upstream connection (slow-loris).
 (proxy) {
+	# Block Caddy's internal on-demand TLS ask endpoint from public traffic
+	# across all server blocks so attackers cannot enumerate domains or probe it.
+	@internal_ask path /api/caddy/ask /api/caddy/ask/*
+	respond @internal_ask 403
+
 	request_body {
 		max_size 10MB
 	}

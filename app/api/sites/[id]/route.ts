@@ -7,7 +7,11 @@ import {
   updateSiteSchema,
   type ValidatedSiteContent,
 } from "@/lib/validation";
-import { deleteFromR2 } from "@/lib/storage/r2";
+import {
+  collectSiteAssetUrls,
+  deleteFromR2,
+  extractOwnedR2Key,
+} from "@/lib/storage/r2";
 import type { SiteStatus } from "@/types/database";
 
 export async function GET(
@@ -184,11 +188,7 @@ export async function DELETE(
     }
 
     const content = existingSite.content as ValidatedSiteContent | null;
-    const urlsToDelete: string[] = [];
-    if (content?.brand?.logo_url) urlsToDelete.push(content.brand.logo_url);
-    if (Array.isArray(content?.screenshots)) {
-      urlsToDelete.push(...content.screenshots);
-    }
+    const urlsToDelete = collectSiteAssetUrls(content);
 
     const { error: deleteError } = await supabase
       .from("sites")
@@ -204,12 +204,36 @@ export async function DELETE(
     }
 
     if (urlsToDelete.length > 0) {
-      deleteFromR2(urlsToDelete).catch((err) =>
-        logger.warn("failed to clean up deleted site assets from R2", {
-          error: err instanceof Error ? err.message : String(err),
-          site_id: id,
-        })
-      );
+      // Avoid deleting an asset if another site owned by the same user still references it.
+      const { data: remainingSites } = await supabase
+        .from("sites")
+        .select("content")
+        .eq("user_id", user.id);
+
+      const stillReferencedKeys = new Set<string>();
+      for (const row of remainingSites ?? []) {
+        const remainingUrls = collectSiteAssetUrls(
+          row.content as ValidatedSiteContent | null
+        );
+        for (const u of remainingUrls) {
+          const key = extractOwnedR2Key(u, user.id);
+          if (key) stillReferencedKeys.add(key);
+        }
+      }
+
+      const orphanUrls = urlsToDelete.filter((u) => {
+        const key = extractOwnedR2Key(u, user.id);
+        return key !== null && !stillReferencedKeys.has(key);
+      });
+
+      if (orphanUrls.length > 0) {
+        deleteFromR2(orphanUrls, user.id).catch((err) =>
+          logger.warn("failed to clean up deleted site assets from R2", {
+            error: err instanceof Error ? err.message : String(err),
+            site_id: id,
+          })
+        );
+      }
     }
 
     return NextResponse.json({ success: true, id });

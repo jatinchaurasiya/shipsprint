@@ -4,6 +4,7 @@ import { S3Client, PutObjectCommand, DeleteObjectsCommand } from "@aws-sdk/clien
 import { randomUUID } from "node:crypto";
 import { serverEnv, optionalEnv } from "@/lib/env";
 import { logger } from "@/lib/logger";
+import type { ValidatedSiteContent } from "@/lib/validation";
 
 /**
  * Cloudflare R2 object storage.
@@ -43,23 +44,195 @@ export function getR2Client(): S3Client {
 }
 
 /**
- * Uploads a buffer and returns its public URL.
+ * Normalizes a tenant/user identifier for R2 object key prefixes.
+ * Rejects empty identifiers or path-control characters so callers can never
+ * read or write across the shared `uploads/` root.
+ */
+export function sanitizeTenantSegment(userId: string): string {
+  const cleaned = userId.trim().replace(/[^a-zA-Z0-9_-]/g, "");
+  if (!cleaned) {
+    throw new Error("A valid user id is required for tenant-scoped storage.");
+  }
+  return cleaned;
+}
+
+function allowedAssetHosts(): Set<string> {
+  const hosts = new Set<string>(["localhost", "127.0.0.1"]);
+
+  const addHost = (raw: string | undefined) => {
+    if (!raw) return;
+    const trimmed = raw.trim().toLowerCase();
+    if (!trimmed) return;
+    try {
+      const parsed = trimmed.includes("://")
+        ? new URL(trimmed)
+        : new URL(`https://${trimmed}`);
+      if (parsed.hostname) hosts.add(parsed.hostname.toLowerCase());
+    } catch {
+      const clean = trimmed.replace(/^\/+|\/+$/g, "").split(":")[0];
+      if (clean) hosts.add(clean);
+    }
+  };
+
+  addHost(process.env.R2_PUBLIC_DOMAIN);
+  addHost(process.env.NEXT_PUBLIC_APP_URL);
+
+  for (const rootCandidate of [
+    process.env.ROOT_DOMAIN,
+    process.env.NEXT_PUBLIC_ROOT_DOMAIN,
+  ]) {
+    if (!rootCandidate) continue;
+    const root = rootCandidate.trim().toLowerCase().split(":")[0];
+    if (root) {
+      hosts.add(root);
+      hosts.add(`www.${root}`);
+      hosts.add(`assets.${root}`);
+    }
+  }
+
+  for (const list of [process.env.APP_HOSTS, process.env.PLATFORM_HOSTS]) {
+    if (!list) continue;
+    for (const item of list.split(",")) {
+      addHost(item);
+    }
+  }
+
+  return hosts;
+}
+
+/**
+ * Extracts and validates a tenant-owned R2 key (`uploads/<ownerUserId>/<file>`)
+ * from either a relative `/uploads/...` path or an allowed asset origin URL.
  *
- * Keys use a random UUID rather than `Date.now()`, which is not collision-safe
- * at millisecond resolution and produced predictable, guessable object URLs.
+ * Returns `null` for third-party hosts, traversal attempts, legacy unscoped
+ * date paths, or URLs belonging to any other tenant.
+ */
+export function extractOwnedR2Key(
+  rawUrl: string,
+  ownerUserId: string
+): string | null {
+  if (typeof rawUrl !== "string" || !ownerUserId) return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+
+  let safeUserId: string;
+  try {
+    safeUserId = sanitizeTenantSegment(ownerUserId);
+  } catch {
+    return null;
+  }
+
+  let parsed: URL;
+  const isRelative =
+    trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.startsWith("/\\");
+
+  try {
+    parsed = isRelative
+      ? new URL(trimmed, "https://relative.local")
+      : new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (!isRelative) {
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    if (!allowedAssetHosts().has(parsed.hostname.toLowerCase())) {
+      return null;
+    }
+  }
+
+  let decodedPath: string;
+  try {
+    decodedPath = decodeURIComponent(parsed.pathname);
+  } catch {
+    return null;
+  }
+
+  if (decodedPath.includes("\\")) return null;
+
+  const key = decodedPath.replace(/^\/+/, "");
+  const segments = key.split("/");
+  if (segments.some((s) => s === "" || s === "." || s === "..")) {
+    return null;
+  }
+
+  if (
+    segments.length !== 3 ||
+    segments[0] !== "uploads" ||
+    segments[1] !== safeUserId
+  ) {
+    return null;
+  }
+
+  return key;
+}
+
+/**
+ * Collects all uploaded asset URL references stored inside a site's content JSON.
+ */
+export function collectSiteAssetUrls(
+  content: ValidatedSiteContent | null | undefined
+): string[] {
+  if (!content) return [];
+  const urls = new Set<string>();
+  const add = (value: unknown) => {
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      if (trimmed) urls.add(trimmed);
+    }
+  };
+
+  add(content.brand?.logo_url);
+  add(content.brand?.app_icon_url);
+  add(content.hero?.device_screenshot_url);
+  add(content.hero?.device_screenshot_url_secondary);
+  add(content.release?.image_url);
+
+  if (Array.isArray(content.screenshots)) {
+    for (const s of content.screenshots) add(s);
+  }
+  if (Array.isArray(content.features)) {
+    for (const f of content.features) add(f?.image_url);
+  }
+  if (Array.isArray(content.logo_wall?.logos)) {
+    for (const l of content.logo_wall.logos) add(l?.image_url);
+  }
+  if (Array.isArray(content.showcase)) {
+    for (const item of content.showcase) add(item?.image_url);
+  }
+  if (Array.isArray(content.testimonials)) {
+    for (const t of content.testimonials) add(t?.avatar_url);
+  }
+  if (Array.isArray(content.pages)) {
+    for (const p of content.pages) add(p?.cover_image_url);
+  }
+
+  return Array.from(urls);
+}
+
+/**
+ * Uploads a buffer under a tenant-scoped key (`uploads/<userId>/<uuid><ext>`)
+ * and returns its public URL.
+ *
+ * Scoping by user id enforces tenant boundaries during asset cleanup so one
+ * account can never reference and purge another tenant's objects.
  */
 export async function uploadToR2(
   fileBuffer: Buffer,
   fileName: string,
-  contentType: string
+  contentType: string,
+  userId: string
 ): Promise<string> {
+  const safeUserId = sanitizeTenantSegment(userId);
   const r2 = getR2Client();
   const { R2_BUCKET_NAME } = serverEnv();
 
   const extension = fileName.includes(".")
     ? `.${fileName.split(".").pop()!.toLowerCase().replace(/[^a-z0-9]/g, "")}`
     : "";
-  const key = `uploads/${new Date().toISOString().slice(0, 10)}/${randomUUID()}${extension}`;
+  const key = `uploads/${safeUserId}/${randomUUID()}${extension}`;
 
   await r2.send(
     new PutObjectCommand({
@@ -80,29 +253,26 @@ export async function uploadToR2(
 }
 
 /**
- * Deletes objects belonging to a site.
- *
- * Deleting a site previously removed only the database row, orphaning every
- * uploaded object in the bucket indefinitely.
+ * Deletes R2 objects strictly owned by `ownerUserId`.
  */
-export async function deleteFromR2(urls: string[]): Promise<number> {
+export async function deleteFromR2(
+  urls: string[],
+  ownerUserId: string
+): Promise<number> {
   if (urls.length === 0) return 0;
+
+  const keys = Array.from(
+    new Set(
+      urls
+        .map((url) => extractOwnedR2Key(url, ownerUserId))
+        .filter((key): key is string => Boolean(key))
+    )
+  );
+
+  if (keys.length === 0) return 0;
 
   const { R2_BUCKET_NAME } = serverEnv();
   const r2 = getR2Client();
-
-  const keys = urls
-    .map((url) => {
-      try {
-        const parsed = new URL(url);
-        return decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
-      } catch {
-        return null;
-      }
-    })
-    .filter((key): key is string => Boolean(key?.startsWith("uploads/")));
-
-  if (keys.length === 0) return 0;
 
   let deleted = 0;
   // DeleteObjects accepts at most 1000 keys per request.

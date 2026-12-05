@@ -1,31 +1,61 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logger } from "@/lib/logger";
 import { rateLimit, rateLimitHeaders } from "@/lib/rate-limit";
-import { clientKey } from "@/lib/request";
 import { normalizeHostname } from "@/lib/redirect";
 
 /**
- * Caddy on-demand TLS authorization endpoint.
+ * Caddy on-demand TLS authorization endpoint (internal-only).
  *
- * Caddy calls this over HTTPS on a loopback address before it requests a
- * certificate for an incoming hostname. Returning 200 authorizes issuance for
- * that name; anything else (403 is conventional) makes Caddy fall back to
- * serving over plain HTTP.
+ * Caddy calls this directly over the private container network before it
+ * requests a certificate for an incoming hostname. Public reverse-proxy blocks
+ * in `infra/Caddyfile` block `/api/caddy/ask*`, proxied requests carrying
+ * `x-forwarded-for` / `x-forwarded-host` are rejected, and an optional
+ * `CADDY_ASK_SECRET` shared token is verified via `timingSafeEqual`.
  *
- * This is the allow-list that makes on-demand TLS safe. Without it, any domain
- * pointed at this IP would trigger an issuance attempt, which would exhaust the
- * Let's Encrypt rate limit (5 duplicate certificates per week, 50 per
- * registered domain) and lock the deployment out of issuance entirely — a
- * denial of service available to anyone who can set a DNS record.
+ * Returning 200 authorizes issuance ONLY when:
+ *   1. The hostname is an explicit platform host (`root`, `www`, `assets`, or
+ *      `PLATFORM_HOSTS`), OR
+ *   2. It is a subdomain of `ROOT_DOMAIN` matching a PUBLISHED site, OR
+ *   3. It is a custom domain matching a PUBLISHED site whose
+ *      `domain_verifications` row has verified TXT ownership
+ *      (`status` in `'pending_validation'`, `'active'`).
  *
- * The endpoint runs on the Node.js runtime because it queries Postgres and
- * uses the rate limiter.
+ * This handler is strictly read-only — it NEVER mutates `ssl_status`.
  */
 
 export const runtime = "nodejs";
 
+function timingSafeMatch(actual: string | null, expected: string): boolean {
+  if (!actual) return false;
+  const a = Buffer.from(actual);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
 export async function GET(request: NextRequest) {
+  // Reject any request forwarded through an external reverse proxy. Caddy's
+  // internal `on_demand_tls` client talks directly to `app:3000` without
+  // forwarding headers.
+  if (
+    request.headers.get("x-forwarded-for") ||
+    request.headers.get("x-forwarded-host")
+  ) {
+    return new NextResponse(null, { status: 403 });
+  }
+
+  const expectedSecret = process.env.CADDY_ASK_SECRET?.trim();
+  if (expectedSecret) {
+    const providedSecret =
+      request.headers.get("x-caddy-ask-secret") ??
+      request.nextUrl.searchParams.get("token");
+    if (!timingSafeMatch(providedSecret, expectedSecret)) {
+      return new NextResponse(null, { status: 403 });
+    }
+  }
+
   const rawDomain = request.nextUrl.searchParams.get("domain");
   const domain = normalizeHostname(rawDomain ?? "");
 
@@ -33,13 +63,12 @@ export async function GET(request: NextRequest) {
     return new NextResponse(null, { status: 403 });
   }
 
-  // Rate limit per caller as well as per domain. Caddy's `ask` calls arrive from
-  // the edge, so the client key is a coarse abuse guard rather than a per-user
-  // limit; the per-domain check below is the real control.
+  // Rate limit per normalized domain so one flooded or invalid domain cannot
+  // exhaust a shared bucket for unrelated customer domains.
   const limit = await rateLimit({
-    identifier: clientKey(request),
-    bucket: "caddy-ask",
-    limit: 600,
+    identifier: domain,
+    bucket: "caddy-ask-domain",
+    limit: 30,
     windowSeconds: 60,
   });
   if (!limit.success) {
@@ -58,18 +87,6 @@ export async function GET(request: NextRequest) {
       .toLowerCase()
       .split(":")[0]!;
 
-    // The ONLY hostnames that bypass the DB ownership check are the exact,
-    // configured platform hosts: the root domain, www, and assets.<root>.
-    //
-    // Removed from the auto-approve list (H8a):
-    //   - cnameTarget (cname.shipsprint.site): a routing CNAME target, not a
-    //     content host. Authorizing it let anyone obtain a cert for it.
-    //   - r2PublicDomain: object storage, never served by this edge.
-    //   - blanket APP_HOSTS: staging/preview hosts must be listed EXPLICITLY in
-    //     PLATFORM_HOSTS to be auto-approved, so a loose APP_HOSTS value can no
-    //     longer mint certificates for arbitrary names.
-    //
-    // Everything else must resolve to a published site row below.
     const platformHosts = new Set<string>([
       rootDomain,
       `www.${rootDomain}`,
@@ -86,47 +103,62 @@ export async function GET(request: NextRequest) {
 
     const admin = createAdminClient();
 
-    // Only a PUBLISHED site may obtain a certificate. A draft site's domain is
-    // not reachable by the public, so issuing for it would let an attacker burn
-    // the CA rate limit on names that serve nothing (H8a).
-    let site: { id: string; custom_domain: string | null; status: string } | null = null;
-
     if (domain.endsWith(`.${rootDomain}`)) {
       const slug = domain.slice(0, -(rootDomain.length + 1));
-      const { data } = await admin
+      const { data: site } = await admin
         .from("sites")
         .select("id, custom_domain, status")
         .eq("slug", slug)
         .eq("status", "published")
         .maybeSingle();
-      site = data;
-    } else {
-      const { data } = await admin
-        .from("sites")
-        .select("id, custom_domain, status")
-        .eq("custom_domain", domain)
-        .eq("status", "published")
-        .maybeSingle();
-      site = data;
+
+      if (!site) {
+        logger.warn("denied on-demand TLS for unknown or unpublished subdomain", {
+          domain,
+        });
+        return new NextResponse(null, { status: 403 });
+      }
+
+      logger.info("authorized on-demand TLS", { domain, site_id: site.id });
+      return new NextResponse(null, { status: 200 });
     }
 
+    const { data: site } = await admin
+      .from("sites")
+      .select("id, custom_domain, status")
+      .eq("custom_domain", domain)
+      .eq("status", "published")
+      .maybeSingle();
+
     if (!site) {
-      logger.warn("denied on-demand TLS for unknown or unpublished domain", { domain });
+      logger.warn("denied on-demand TLS for unknown or unpublished domain", {
+        domain,
+      });
       return new NextResponse(null, { status: 403 });
     }
 
-    if (site.custom_domain && site.custom_domain === domain) {
-      await admin
-        .from("domain_verifications")
-        .update({
-          ssl_status: "active",
-          checked_at: new Date().toISOString(),
-        })
-        .eq("site_id", site.id);
+    // Custom domains MUST have verified TXT ownership (`pending_validation` or
+    // `active`) before Caddy is permitted to request a certificate.
+    const { data: verification } = await admin
+      .from("domain_verifications")
+      .select("status")
+      .eq("site_id", site.id)
+      .maybeSingle();
+
+    if (
+      !verification ||
+      (verification.status !== "active" &&
+        verification.status !== "pending_validation")
+    ) {
+      logger.warn("denied on-demand TLS for unverified custom domain", {
+        domain,
+        site_id: site.id,
+        verification_status: verification?.status ?? null,
+      });
+      return new NextResponse(null, { status: 403 });
     }
 
     logger.info("authorized on-demand TLS", { domain, site_id: site.id });
-
     return new NextResponse(null, { status: 200 });
   } catch (error) {
     // Fail closed. If the allow-list cannot be consulted, do not issue.

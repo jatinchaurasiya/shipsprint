@@ -144,7 +144,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const url = await uploadToR2(buffer, file.name, sniffed);
+    const url = await uploadToR2(buffer, file.name, sniffed, user.id);
     return NextResponse.json({ url });
   } catch (error) {
     // The previous version silently substituted a base64 data URL here, which

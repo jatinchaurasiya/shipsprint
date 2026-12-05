@@ -51,6 +51,7 @@ const serverOptionalSchema = z.object({
   SENTRY_DSN: z.string().optional(),
   ACME_CONTACT_EMAIL: z.string().email().optional(),
   CNAME_TARGET_HOST: z.string().optional(),
+  CADDY_ASK_SECRET: z.string().optional(),
   CRON_SECRET: requiredString("CRON_SECRET"),
   DOMAIN_VERIFY_PREFIX: z.string().default("_shipverify"),
   R2_PUBLIC_DOMAIN: z.string().optional(),
