@@ -309,6 +309,42 @@ anything at all.
 
 ---
 
+## 9. Observability and on-call
+
+**Error tracking.** Set `SENTRY_DSN` to forward caught errors (dashboard and
+global error boundaries) to Sentry. Without it, errors still go to the
+structured JSON log — set up log-based alerts on `level=error` as the baseline.
+
+**Health endpoint.** `GET /api/health` returns only
+`{status, database, durationMs}` to the public. The detailed `checks` object
+(which env vars are set, client-bundle provenance, version) is returned only to
+an internal caller that presents the `CRON_SECRET` bearer token:
+
+```bash
+curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://shipsprint.site/api/health
+```
+
+A non-200 health result is logged at `error` level, so log-based alerting fires
+on degradation, not just on container restarts.
+
+**Uptime monitor.** Point an external monitor (BetterStack, UptimeRobot,
+Grafana Cloud) at `https://shipsprint.site/api/health` and alert on non-200 or
+on two consecutive failures. This is the primary "is it up?" signal.
+
+**Log-based alerts (minimum viable on-call for a solo operator).**
+- `level=error` with `message="health check degraded"` → page immediately.
+- `level=error` from the billing webhook route → a paying customer's plan may
+  not have updated; Dodo retries, but check within the hour.
+- `level=error` mentioning certificate/ACME → TLS issuance is failing; a new
+  custom domain will not get a certificate.
+- `level=error` from the R2/storage layer → uploads are failing.
+
+**Rollback.** See "Deploying updates and rolling back" in section 6 — every
+deploy pins an immutable `sha-<full-sha>` image and the deploy script restores
+the last known-good stack automatically on a failed health check.
+
+---
+
 ## Go-live checklist
 
 - [ ] `supabase/schema.sql` applied; verification query returns 3 plans / 4 products / 3 views

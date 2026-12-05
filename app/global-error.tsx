@@ -1,5 +1,11 @@
 "use client";
 
+// M6d: global-error replaces the root layout, so it must import the app CSS
+// itself or the `var(--font-sans)` stack falls back to a system font.
+import "./globals.css";
+import { useEffect } from "react";
+import { reportError } from "@/lib/error-reporting";
+
 /**
  * Global error boundary. Catches render errors anywhere in the app and shows a
  * recoverable screen instead of the browser's default blank page.
@@ -11,6 +17,13 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    // M6a: report to Sentry (when configured) and the structured log.
+    reportError(error, "app.global-error-boundary", {
+      digest: error.digest,
+    });
+  }, [error]);
+
   return (
     <html lang="en">
       <body

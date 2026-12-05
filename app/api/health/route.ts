@@ -1,7 +1,9 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { optionalEnv, isProduction } from "@/lib/env";
 import { readPublicConfigStamp } from "@/lib/build-config";
+import { isErrorReportingConfigured } from "@/lib/error-reporting";
+import { logger } from "@/lib/logger";
 
 export const runtime = "nodejs";
 
@@ -12,9 +14,13 @@ export const runtime = "nodejs";
  * whether the database is actually reachable. A container that reports healthy
  * while every query fails is worse than one that restarts.
  *
- * Never exposes configuration values, only whether they are present.
+ * M6b: the detailed `checks` object (which env vars are set, DB status,
+ * version) is configuration reconnaissance and is only returned to an internal
+ * caller — one that presents the CRON_SECRET bearer token, the same trust
+ * boundary the maintenance cron uses. The public internet gets `{status}` only.
+ * The container healthcheck and uptime monitors only need the status code.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   const started = Date.now();
   const checks: Record<string, "ok" | "missing" | "error"> = {};
 
@@ -70,16 +76,45 @@ export async function GET() {
     .map(([name]) => name);
 
   const healthy = database === "ok" && missing.length === 0;
+  const status = healthy ? "healthy" : "degraded";
+  const httpStatus = healthy ? 200 : 503;
+
+  // M6c: a non-200 health result is an operator-visible event, not just a
+  // container restart. Log it at error level so log-based alerting fires.
+  if (!healthy) {
+    logger.error("health check degraded", {
+      database,
+      missing,
+      clientBundle: checks.CLIENT_BUNDLE_CONFIG,
+    });
+  }
+
+  // Internal caller: CRON_SECRET bearer token (or `?internal=1` with the same
+  // token) gets the full diagnostic body.
+  const auth = request.headers.get("authorization") || "";
+  const cronSecret = process.env.CRON_SECRET || "";
+  const isInternal =
+    Boolean(cronSecret) &&
+    (auth === `Bearer ${cronSecret}` ||
+      request.nextUrl.searchParams.get("token") === cronSecret);
+
+  if (!isInternal) {
+    return NextResponse.json(
+      { status, database, durationMs: Date.now() - started },
+      { status: httpStatus }
+    );
+  }
 
   return NextResponse.json(
     {
-      status: healthy ? "healthy" : "degraded",
+      status,
       checks,
       missing,
       database,
       durationMs: Date.now() - started,
       version: process.env.npm_package_version ?? "unknown",
+      errorReporting: isErrorReportingConfigured() ? "sentry" : "logs-only",
     },
-    { status: healthy ? 200 : 503 }
+    { status: httpStatus }
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { reportError } from "@/lib/error-reporting";
 
 /**
  * Segment-level error boundary. Every dashboard page previously blocked on two
@@ -15,8 +16,11 @@ export default function Error({
   reset: () => void;
 }) {
   useEffect(() => {
-    // Replace with a real reporting call in Phase 9.
-    console.error("Segment error:", error);
+    // M6a: report to Sentry (when configured) and the structured log, not just
+    // the browser console.
+    reportError(error, "dashboard.error-boundary", {
+      digest: error.digest,
+    });
   }, [error]);
 
   return (
