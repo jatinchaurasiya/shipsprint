@@ -31,30 +31,49 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
 
     let cancelled = false;
     let rafId = 0;
+    let idleHandle: number | null = null;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
     let lenisInstance: { raf: (t: number) => void; destroy: () => void } | null =
       null;
 
-    void import("lenis").then(({ default: Lenis }) => {
+    const startLenis = () => {
       if (cancelled) return;
-
-      const lenis = new Lenis({
-        duration: 1.2,
-        easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-        smoothWheel: true,
-      });
-      lenisInstance = lenis;
-
-      function raf(time: number) {
+      void import("lenis").then(({ default: Lenis }) => {
         if (cancelled) return;
-        lenis.raf(time);
-        rafId = requestAnimationFrame(raf);
-      }
 
-      rafId = requestAnimationFrame(raf);
-    });
+        const lenis = new Lenis({
+          duration: 1.2,
+          easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+          smoothWheel: true,
+        });
+        lenisInstance = lenis;
+
+        function raf(time: number) {
+          if (cancelled) return;
+          lenis.raf(time);
+          rafId = requestAnimationFrame(raf);
+        }
+
+        rafId = requestAnimationFrame(raf);
+      });
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      idleHandle = win.requestIdleCallback(startLenis, { timeout: 2000 });
+    } else {
+      fallbackTimer = setTimeout(startLenis, 1200);
+    }
 
     return () => {
       cancelled = true;
+      if (idleHandle !== null && typeof win.cancelIdleCallback === "function") {
+        win.cancelIdleCallback(idleHandle);
+      }
+      if (fallbackTimer !== null) clearTimeout(fallbackTimer);
       if (rafId) cancelAnimationFrame(rafId);
       lenisInstance?.destroy();
     };

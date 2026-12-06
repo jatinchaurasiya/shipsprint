@@ -109,9 +109,32 @@ export function AnalyticsConsent({ nonce }: { nonce?: string }) {
     win.gtag("js", new Date());
   }, [track]);
 
-  // The banner is shown only on the marketing surface, only until a choice is
-  // recorded. It never appears on the dashboard, auth pages, or customer sites.
-  const showBanner = onMarketingSurface && consent === null;
+  // The banner is shown only on the marketing surface, after initial paint idle,
+  // and only until a choice is recorded. It never appears on the dashboard,
+  // auth pages, or customer sites.
+  const [bannerReady, setBannerReady] = useState(false);
+
+  useEffect(() => {
+    if (!onMarketingSurface || consent !== null) return;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      const id = win.requestIdleCallback(() => setBannerReady(true), {
+        timeout: 1200,
+      });
+      return () => {
+        if (typeof win.cancelIdleCallback === "function") {
+          win.cancelIdleCallback(id);
+        }
+      };
+    }
+    const timer = setTimeout(() => setBannerReady(true), 800);
+    return () => clearTimeout(timer);
+  }, [onMarketingSurface, consent]);
+
+  const showBanner = onMarketingSurface && consent === null && bannerReady;
 
   const choose = (choice: ConsentChoice) => {
     writeConsent(choice);
@@ -151,32 +174,30 @@ export function AnalyticsConsent({ nonce }: { nonce?: string }) {
         <div
           role="dialog"
           aria-label="Analytics consent"
-          className="fixed inset-x-0 bottom-0 z-[400] border-t border-zinc-200 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_-12px_rgb(0,0,0,0.18)] sm:p-4 sm:backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-950/95"
+          className="fixed inset-x-3 bottom-3 z-[400] mx-auto max-w-xl rounded-2xl border border-zinc-200 bg-white/95 px-3.5 py-2 shadow-[0_8px_24px_-8px_rgb(0,0,0,0.18)] sm:rounded-full sm:px-5 sm:py-2 sm:backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-950/95"
         >
-          <div className="mx-auto flex max-w-3xl flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-            <p className="text-[11px] leading-snug text-zinc-600 sm:text-xs sm:leading-relaxed dark:text-zinc-400">
-              We use privacy-friendly analytics (Google Tag Manager and
-              Minilytics) to understand marketing traffic. Off until you accept.{" "}
+          <div className="flex items-center justify-between gap-2.5">
+            <p className="text-[11px] leading-snug text-[#505050] sm:text-xs dark:text-zinc-300">
+              Analytics stay off unless accepted.{" "}
               <a
                 href="/privacy"
-                className="font-medium text-zinc-900 underline dark:text-zinc-100"
+                className="font-semibold text-[#131313] underline underline-offset-2 dark:text-zinc-100"
               >
-                Privacy Policy
+                Privacy
               </a>
-              .
             </p>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => choose("denied")}
-                className="min-h-[40px] rounded-full border border-zinc-300 bg-white px-4 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                className="min-h-[44px] rounded-full border border-zinc-300 bg-white px-3.5 py-1.5 text-xs font-medium text-[#262424] transition-colors hover:bg-zinc-50 sm:min-h-[36px] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
                 Reject
               </button>
               <button
                 type="button"
                 onClick={() => choose("granted")}
-                className="min-h-[40px] rounded-full bg-zinc-900 px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-black dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-white"
+                className="min-h-[44px] rounded-full bg-[#131313] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-black sm:min-h-[36px] dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-white"
               >
                 Accept
               </button>

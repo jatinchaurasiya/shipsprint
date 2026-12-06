@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { ShipSprintLogo } from "@/components/brand/logo";
+import { MobileMenu } from "@/components/marketing/mobile-menu";
 
 export function MarketingHeader({ activePath = "/" }: { activePath?: "/" | "/pricing" | "/faq" }) {
   const navClass = (active: boolean) =>
@@ -35,7 +36,7 @@ export function MarketingHeader({ activePath = "/" }: { activePath?: "/" | "/pri
         <div className="flex items-center gap-1.5 leading-none sm:gap-2">
           <Link
             href="/login"
-            className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium text-[#505050] transition-colors hover:text-[#131313] active:text-[#131313] sm:min-h-0 sm:py-2 dark:text-zinc-300 dark:hover:text-white"
+            className="hidden min-h-[44px] items-center whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium text-[#505050] transition-colors hover:text-[#131313] active:text-[#131313] sm:inline-flex sm:min-h-0 sm:py-2 dark:text-zinc-300 dark:hover:text-white"
           >
             Sign in
           </Link>
@@ -47,6 +48,7 @@ export function MarketingHeader({ activePath = "/" }: { activePath?: "/" | "/pri
             <span>Get started</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
+          <MobileMenu />
         </div>
       </header>
     </div>

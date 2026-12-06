@@ -398,4 +398,37 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     expect(logoSrc).toContain("priority = false");
     expect(logoSrc).toContain('sizes="(max-width: 640px) 150px, 220px"');
   });
+
+  it("Phase 4 steps 4.3-4.5: edge ISR CSP, modern browserslist, lazy client JS, 44px mobile header drawer, and compact consent bar", () => {
+    const pkgSrc = read("package.json");
+    const proxySrc = read("proxy.ts");
+    const caddySrc = read("infra/Caddyfile");
+    const pageSrc = read("app/page.tsx");
+    const headerSrc = read("components/marketing/marketing-header.tsx");
+    const mobileMenuSrc = read("components/marketing/mobile-menu.tsx");
+    const consentSrc = read("components/analytics/analytics-consent.tsx");
+    const smoothScrollSrc = read("components/providers/smooth-scroll.tsx");
+    const howLazySrc = read("components/marketing/how-it-works-lazy.tsx");
+
+    expect(pkgSrc).toContain('"browserslist"');
+    expect(proxySrc).toContain('buildCsp("marketing-static"');
+    expect(caddySrc).toContain("encode zstd gzip");
+
+    expect(pageSrc).toContain("HowItWorksLazy");
+    expect(pageSrc).toContain("below-fold-auto");
+    expect(howLazySrc).toContain('dynamic(');
+    expect(howLazySrc).toContain("ShipSprint gives every app the same conversion-focused layout.");
+    expect(smoothScrollSrc).toContain("requestIdleCallback");
+
+    expect(headerSrc).toContain("<MobileMenu />");
+    expect(mobileMenuSrc).toContain("h-11 w-11");
+    expect(mobileMenuSrc).toContain('href: "/examples"');
+    expect(mobileMenuSrc).toContain('href: "/pricing"');
+    expect(mobileMenuSrc).toContain('href: "/faq"');
+    expect(mobileMenuSrc).toContain('href: "/tools/privacy-policy-generator"');
+    expect(mobileMenuSrc).toContain('href: "/about"');
+
+    expect(consentSrc).toContain("Analytics stay off unless accepted.");
+    expect(consentSrc).toContain("requestIdleCallback");
+  });
 });

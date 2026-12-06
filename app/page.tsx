@@ -6,7 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { MarketingHeader } from "@/components/marketing/marketing-header";
 import { SiteFooter } from "@/components/brand/site-footer";
-import { HowItWorksSection } from "@/components/marketing/how-it-works";
+import { HowItWorksLazy } from "@/components/marketing/how-it-works-lazy";
 import {
   JsonLdScript,
   buildPlatformEntityGraph,
@@ -139,7 +139,7 @@ export default async function HomePage() {
                   </p>
                   <Link
                     href="/examples"
-                    className="inline-flex items-center gap-1 text-xs font-semibold tracking-wider whitespace-nowrap text-white/95 underline decoration-white/50 underline-offset-4 uppercase transition-colors hover:text-white hover:decoration-white"
+                    className="inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold tracking-wider whitespace-nowrap text-white underline decoration-white/60 underline-offset-4 uppercase transition-colors hover:text-white hover:decoration-white sm:min-h-0"
                   >
                     <span>See flagship layout</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -159,7 +159,7 @@ export default async function HomePage() {
                       height={950}
                       sizes="(max-width: 640px) 190px, (max-width: 1024px) 218px, 235px"
                       decoding="async"
-                      className="h-auto w-full drop-shadow-[0_20px_40px_rgba(0,0,0,0.32)]"
+                      className="h-auto w-full md:drop-shadow-[0_20px_40px_rgba(0,0,0,0.32)]"
                     />
                   </div>
 
@@ -171,7 +171,7 @@ export default async function HomePage() {
                       width={458}
                       height={950}
                       sizes="(max-width: 640px) 190px, (max-width: 1024px) 218px, 235px"
-                      className="h-auto w-full drop-shadow-[0_28px_56px_rgba(0,0,0,0.48)]"
+                      className="h-auto w-full drop-shadow-[0_12px_20px_rgba(0,0,0,0.28)] sm:drop-shadow-[0_28px_56px_rgba(0,0,0,0.48)]"
                       priority
                       fetchPriority="high"
                       decoding="sync"
@@ -294,7 +294,7 @@ export default async function HomePage() {
         </section>
 
         {/* Features — S2 centered head + F5 annotated rows */}
-        <section id="features" className="mx-auto w-full max-w-6xl scroll-mt-24 px-4 py-16 sm:px-6 md:py-24 lg:px-8">
+        <section id="features" className="below-fold-auto mx-auto w-full max-w-6xl scroll-mt-24 px-4 py-16 sm:px-6 md:py-24 lg:px-8">
           <div className="mx-auto block max-w-2xl text-center">
             <p className="inline-flex rounded-full border border-zinc-200 bg-white px-3 py-1 text-[11px] font-semibold tracking-widest whitespace-nowrap text-[#505050] uppercase dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
               Our features
@@ -412,11 +412,11 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* How it works — interactive 3-step workbench */}
-        <HowItWorksSection />
+        {/* How it works — SSR-friendly overview + lazy interactive workbench */}
+        <HowItWorksLazy />
 
         {/* Pricing — comparison table, real DB prices */}
-        <section id="pricing" className="mx-auto w-full max-w-6xl scroll-mt-24 px-4 py-16 sm:px-6 md:py-24 lg:px-8">
+        <section id="pricing" className="below-fold-auto mx-auto w-full max-w-6xl scroll-mt-24 px-4 py-16 sm:px-6 md:py-24 lg:px-8">
           <div className="section__head block max-w-2xl">
             <p className="inline-flex rounded-full border border-zinc-200 bg-white px-3 py-1 text-[11px] font-semibold tracking-widest whitespace-nowrap text-[#505050] uppercase dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
               Pricing
@@ -475,7 +475,7 @@ export default async function HomePage() {
                   href="/signup"
                   data-ml-goal="pricing_cta"
                   data-ml-goal-plan="free"
-                  className="inline-flex w-full items-center justify-center whitespace-nowrap rounded-full border border-zinc-300 bg-white px-4 py-2.5 text-[13px] font-medium text-[#131313] transition-colors hover:bg-zinc-50 active:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-55 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:hover:bg-zinc-800"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center whitespace-nowrap rounded-full border border-zinc-300 bg-white px-4 py-2.5 text-[13px] font-medium text-[#131313] transition-colors hover:bg-zinc-50 active:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-55 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:hover:bg-zinc-800"
                 >
                   Get started free
                 </Link>
@@ -564,8 +564,8 @@ export default async function HomePage() {
                       data-ml-goal-plan={tier.plan.id}
                       className={
                         isPro
-                          ? "inline-flex w-full items-center justify-center whitespace-nowrap rounded-full bg-blue-600 px-4 py-2.5 text-[13px] font-medium text-white transition-colors hover:bg-blue-700 active:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-55"
-                          : "inline-flex w-full items-center justify-center whitespace-nowrap rounded-full border border-zinc-300 bg-white px-4 py-2.5 text-[13px] font-medium text-[#131313] transition-colors hover:bg-zinc-50 active:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-55 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:hover:bg-zinc-800"
+                          ? "inline-flex min-h-[44px] w-full items-center justify-center whitespace-nowrap rounded-full bg-blue-600 px-4 py-2.5 text-[13px] font-medium text-white transition-colors hover:bg-blue-700 active:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-55"
+                          : "inline-flex min-h-[44px] w-full items-center justify-center whitespace-nowrap rounded-full border border-zinc-300 bg-white px-4 py-2.5 text-[13px] font-medium text-[#131313] transition-colors hover:bg-zinc-50 active:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-55 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:hover:bg-zinc-800"
                       }
                     >
                       {priced ? `Get ${tier.plan.name}` : `Sign up for ${tier.plan.name}`}
@@ -587,7 +587,7 @@ export default async function HomePage() {
         </section>
 
         {/* FAQ — AEO extractable Q&A block */}
-        <section id="faq" className="mx-auto w-full max-w-6xl scroll-mt-24 border-t border-zinc-200 px-4 py-16 sm:px-6 md:py-24 lg:px-8 dark:border-zinc-800">
+        <section id="faq" className="below-fold-auto mx-auto w-full max-w-6xl scroll-mt-24 border-t border-zinc-200 px-4 py-16 sm:px-6 md:py-24 lg:px-8 dark:border-zinc-800">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div className="block max-w-2xl">
               <p className="inline-flex rounded-full border border-zinc-200 bg-white px-3 py-1 text-[11px] font-semibold tracking-widest whitespace-nowrap text-[#505050] uppercase dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">

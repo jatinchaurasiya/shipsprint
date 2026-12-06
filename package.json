@@ -25,6 +25,12 @@
   "engines": {
     "node": ">=20.9.0"
   },
+  "browserslist": [
+    "chrome >= 115",
+    "edge >= 115",
+    "firefox >= 115",
+    "safari >= 17"
+  ],
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1127.0",
     "@fontsource/geist-mono": "^5.3.0",

@@ -100,6 +100,12 @@ select {
   }
 }
 
+/* Skip initial layout/paint of offscreen marketing sections on mobile */
+.below-fold-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 720px;
+}
+
 /* The renderer has a sticky header, so in-page anchors landed underneath it. */
 [id] {
   scroll-margin-top: 5rem;
