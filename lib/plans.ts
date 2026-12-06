@@ -54,6 +54,20 @@ export interface PlanFeature {
   get: (plan: Plan) => boolean | number | string;
 }
 
+/** Formats a plan feature row for public pricing cards without bare "Unlimited". */
+export function formatPlanFeatureText(
+  feature: PlanFeature,
+  value: boolean | number | string
+): string {
+  if (typeof value === "number") {
+    return `${feature.label} (${value})`;
+  }
+  if (typeof value === "string") {
+    return value === "Unlimited" ? `Unlimited ${feature.label.toLowerCase()}` : value;
+  }
+  return feature.label;
+}
+
 /**
  * Pricing-table rows.
  *

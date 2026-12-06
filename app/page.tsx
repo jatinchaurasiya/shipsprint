@@ -16,7 +16,13 @@ import { unstable_cache } from "next/cache";
 import { groupTiers } from "@/lib/catalogue";
 import { HOME_FAQS } from "@/lib/faq-data";
 import { fetchPlatformMetrics } from "@/lib/metrics";
-import { FREE_PLAN, formatPrice, PLAN_FEATURES, planForDisplay } from "@/lib/plans";
+import {
+  formatPlanFeatureText,
+  FREE_PLAN,
+  formatPrice,
+  PLAN_FEATURES,
+  planForDisplay,
+} from "@/lib/plans";
 import { buildSoftwareOffers, getCatalogue } from "@/lib/pricing-data";
 import {
   PLATFORM_HOME_DESCRIPTION,
@@ -112,12 +118,21 @@ export default async function HomePage() {
                     <span>See How It Works</span>
                   </Link>
                 </div>
-                <p className="mt-8 flex flex-wrap items-center gap-2.5 leading-tight sm:flex-nowrap">
-                  <Smartphone className="h-4 w-4 shrink-0 text-white" aria-hidden="true" />
-                  <span className="text-xs font-semibold tracking-wider uppercase text-white">
-                    Built for iOS &amp; Android app launches
-                  </span>
-                </p>
+                <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2">
+                  <p className="flex items-center gap-2 leading-tight">
+                    <Smartphone className="h-4 w-4 shrink-0 text-white" aria-hidden="true" />
+                    <span className="text-xs font-semibold tracking-wider uppercase text-white">
+                      Built for iOS &amp; Android app launches
+                    </span>
+                  </p>
+                  <Link
+                    href="/examples"
+                    className="inline-flex items-center gap-1 text-xs font-semibold tracking-wider whitespace-nowrap text-white/95 underline decoration-white/50 underline-offset-4 uppercase transition-colors hover:text-white hover:decoration-white"
+                  >
+                    <span>See flagship layout</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
               </div>
 
               {/* Double iPhone Mockup Stage (Cascading diptych using user-provided mockup) */}
@@ -183,9 +198,10 @@ export default async function HomePage() {
               Ready in minutes.
             </h2>
             <p className="max-w-[52ch] self-end text-sm leading-relaxed text-[#505050] md:col-span-3 dark:text-zinc-300">
-              Turn your App Store and Google Play store links, screenshots, and
-              privacy pages into a focused mobile landing page without maintaining
-              custom frontend code.
+              Turn your App Store and Google Play links plus screenshots and
+              hosted privacy pages into one fast mobile landing page without
+              writing frontend code. Every plan ships on our single flagship
+              layout.
             </p>
           </div>
 
@@ -218,8 +234,8 @@ export default async function HomePage() {
             <div className="flex min-w-0 flex-col justify-between rounded-3xl bg-[#131313] p-6 text-white sm:row-span-2 dark:bg-zinc-900">
               <p className="max-w-[52ch] text-[15px] leading-relaxed font-medium text-zinc-100">
                 Publish free on a shipsprint.site subdomain, and see which visits
-                tap your store buttons — zero tracking cookies or banners needed
-                on your app page.
+                tap your store buttons, with zero tracking cookies or consent
+                banners needed on your app page.
               </p>
               <div className="mt-10">
                 <p className="font-display text-5xl font-semibold tracking-tight">
@@ -273,9 +289,9 @@ export default async function HomePage() {
             <h2 className="section__title mt-4 font-display text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
               Features designed for your launch.
             </h2>
-            <p className="mx-auto mt-4 max-w-[52ch] text-sm leading-relaxed text-[#505050] sm:text-base dark:text-zinc-300">
-              Explore the features designed to turn visitors into installs — and
-              keep every page on-brand.
+            <p className="mx-auto mt-4 max-w-[54ch] text-sm leading-relaxed text-[#505050] sm:text-base dark:text-zinc-300">
+              Explore what comes with every ShipSprint page so visitors can
+              preview your mobile app and tap straight to the store.
             </p>
           </div>
 
@@ -319,20 +335,21 @@ export default async function HomePage() {
             <div className="grid grid-cols-1 items-center gap-8 rounded-3xl border border-zinc-200 bg-white p-6 sm:p-10 md:grid-cols-2 dark:border-zinc-800 dark:bg-zinc-950">
               <div className="min-w-0">
                 <p className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600/10 text-lg font-semibold text-emerald-600 dark:text-emerald-400" aria-hidden="true">▦</p>
-                <h3 className="mt-4 text-2xl font-semibold tracking-tight">Store buttons that convert</h3>
+                <h3 className="mt-4 text-2xl font-semibold tracking-tight">Store buttons with tap tracking</h3>
                 <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-[#505050] sm:text-[15px] dark:text-zinc-300">
-                  App Store and Google Play buttons with cookieless tap tracking.
-                  See which visits become installs — no banners, no cookies.
+                  App Store, Google Play and TestFlight links with{" "}
+                  every store tap tracked. First-party cookieless click attribution logs
+                  button taps on your dashboard without cookies or banners.
                 </p>
               </div>
               <div className="min-w-0 rounded-2xl border border-zinc-200 bg-[#f7f7f7] p-5 dark:border-zinc-800 dark:bg-zinc-900/40" aria-hidden="true">
                 <div className="flex items-center justify-between">
-                  <p className="text-[11px] font-semibold tracking-widest text-[#505050] uppercase dark:text-zinc-500">Weekly installs</p>
+                  <p className="text-[11px] font-semibold tracking-widest text-[#505050] uppercase dark:text-zinc-500">Sample store taps</p>
                   <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                    +{metrics.conversionRate}% CTR
+                    +{metrics.conversionRate}% tap CTR
                   </span>
                 </div>
-                <p className="mt-1 font-mono text-2xl font-semibold">{metrics.weeklyInstallsSample.toLocaleString()} installs</p>
+                <p className="mt-1 font-mono text-2xl font-semibold">{metrics.weeklyInstallsSample.toLocaleString()} taps (demo)</p>
                 <div className="mt-3 flex h-16 items-end gap-1.5" aria-hidden="true">
                   {[35, 55, 40, 70, 52, 85, 64].map((h, i) => (
                     <span key={i} className="w-full rounded-sm bg-blue-600 transition-all hover:bg-blue-500" style={{ height: `${h}%` }} />
@@ -340,7 +357,7 @@ export default async function HomePage() {
                 </div>
                 <div className="mt-2 flex items-center justify-between text-[11px] text-[#505050] dark:text-zinc-500">
                   <span>Mon – Sun</span>
-                  <span>Cookieless store attribution</span>
+                  <span>Cookieless tap attribution</span>
                 </div>
               </div>
             </div>
@@ -372,9 +389,10 @@ export default async function HomePage() {
                 <p className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-lg font-semibold text-amber-600 dark:text-amber-400" aria-hidden="true">◷</p>
                 <h3 className="mt-4 text-2xl font-semibold tracking-tight">Domains, TLS &amp; reminders</h3>
                 <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-[#505050] sm:text-[15px] dark:text-zinc-300">
-                  Connect a custom domain with automatic TLS, and never miss a
-                  launch step again. Status is read from the database — never
-                  claimed before it is true.
+                  Connect a custom domain with automatic TLS, and publish clean
+                  /privacy, /terms and /support URLs for App Store Connect and
+                  Google Play review. Domain status is read live from the
+                  database before showing verified.
                 </p>
               </div>
             </div>
@@ -432,11 +450,7 @@ export default async function HomePage() {
                           </span>
                         )}
                         <span className={value ? "" : "text-[#505050] dark:text-zinc-400"}>
-                          {typeof value === "number"
-                            ? `${feature.label} (${value})`
-                            : typeof value === "string"
-                              ? value
-                              : feature.label}
+                          {formatPlanFeatureText(feature, value)}
                         </span>
                       </li>
                     );
@@ -523,11 +537,7 @@ export default async function HomePage() {
                               </span>
                             )}
                             <span className={value ? "" : "text-zinc-500 dark:text-zinc-400"}>
-                              {typeof value === "number"
-                                ? `${feature.label} (${value})`
-                                : typeof value === "string"
-                                  ? value
-                                  : feature.label}
+                              {formatPlanFeatureText(feature, value)}
                             </span>
                           </li>
                         );
@@ -575,7 +585,7 @@ export default async function HomePage() {
               </h2>
               <p className="mt-3 max-w-[60ch] text-sm text-[#505050] sm:text-base dark:text-zinc-300">
                 Clear answers about pricing, iOS and Android support, custom domains,
-                and app store submission links.
+                plus app store submission links.
               </p>
             </div>
             <Link

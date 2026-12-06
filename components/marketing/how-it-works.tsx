@@ -161,8 +161,8 @@ export function HowItWorksSection() {
           </h2>
           <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-[#505050] sm:text-base dark:text-zinc-300">
             ShipSprint gives every app the same conversion-focused layout. You
-            customize the hero, screenshots, store links, colors and sections —
-            tuned for app launches on your domain.
+            customize the hero, screenshots, store links, colors and sections;
+            the structure is tuned for app launches.
           </p>
         </div>
 

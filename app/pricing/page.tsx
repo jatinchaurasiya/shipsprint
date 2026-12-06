@@ -10,7 +10,13 @@ import {
 import { groupTiers } from "@/lib/catalogue";
 import { PRICING_FAQS } from "@/lib/faq-data";
 import { LEGAL_ENTITY } from "@/lib/legal-entity";
-import { FREE_PLAN, PLAN_FEATURES, formatPrice, planForDisplay } from "@/lib/plans";
+import {
+  formatPlanFeatureText,
+  FREE_PLAN,
+  PLAN_FEATURES,
+  formatPrice,
+  planForDisplay,
+} from "@/lib/plans";
 import { buildSoftwareOffers, getCatalogue } from "@/lib/pricing-data";
 import { buildMarketingMetadata } from "@/lib/seo-metadata";
 import { yearlySavingPercent } from "@/types/billing";
@@ -26,7 +32,9 @@ export const metadata: Metadata = buildMarketingMetadata({
 
 function formatFeatureValue(value: boolean | number | string, label: string): string {
   if (typeof value === "number") return String(value);
-  if (typeof value === "string") return value;
+  if (typeof value === "string") {
+    return value === "Unlimited" ? `Unlimited ${label.toLowerCase()}` : value;
+  }
   return value ? `Included (${label})` : "Not included";
 }
 
@@ -73,8 +81,8 @@ export default async function PricingPage() {
             <p className="mt-4 max-w-[62ch] text-base leading-relaxed text-[#505050] dark:text-zinc-300">
               Start free at $0 forever on a shipsprint.site subdomain, or
               upgrade when you need a custom domain with automatic SSL,
-              analytics, and blog pages. Every plan uses our flagship mobile app
-              landing page layout. All prices are in USD.
+              analytics, plus blog pages. Every plan uses our flagship mobile
+              app landing page layout. All prices are in USD.
             </p>
             {pricingUnavailable && (
               <p
@@ -116,11 +124,7 @@ export default async function PricingPage() {
                           </span>
                         )}
                         <span className={value ? "" : "text-[#505050] dark:text-zinc-400"}>
-                          {typeof value === "number"
-                            ? `${feature.label} (${value})`
-                            : typeof value === "string"
-                              ? value
-                              : feature.label}
+                          {formatPlanFeatureText(feature, value)}
                         </span>
                       </li>
                     );
@@ -216,11 +220,7 @@ export default async function PricingPage() {
                               </span>
                             )}
                             <span className={value ? "" : "text-zinc-500 dark:text-zinc-400"}>
-                              {typeof value === "number"
-                                ? `${feature.label} (${value})`
-                                : typeof value === "string"
-                                  ? value
-                                  : feature.label}
+                              {formatPlanFeatureText(feature, value)}
                             </span>
                           </li>
                         );

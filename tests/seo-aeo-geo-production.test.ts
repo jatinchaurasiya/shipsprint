@@ -53,8 +53,11 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     expect(signupSrc).toContain("Create your ShipSprint Pro account");
   });
 
-  it("homepage sets ISR revalidate, self-canonical, main landmark, skip link, and removes unbacked stats", () => {
+  it("homepage sets ISR revalidate, self-canonical, main landmark, skip link, and removes unbacked stats", async () => {
     const pageSrc = read("app/page.tsx");
+    const howSrc = read("components/marketing/how-it-works.tsx");
+    const { PLAN_FEATURES, formatPlanFeatureText, planForDisplay } = await import("@/lib/plans");
+
     expect(pageSrc).toContain("export const revalidate = 300");
     expect(pageSrc).toContain('path: "/"');
     expect(pageSrc).toContain('<main id="main">');
@@ -63,8 +66,18 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     expect(pageSrc).not.toContain('<ShipSprintLogo href="/" size="sm" priority');
     expect(pageSrc).not.toContain("Uptime SLA");
     expect(pageSrc).not.toContain("every install tracked");
+    expect(pageSrc).not.toContain("Weekly installs");
     expect(pageSrc).not.toContain("Average indie maker rating");
     expect(pageSrc).not.toContain('"ZH"');
+    expect(pageSrc).toContain('href="/examples"');
+    expect(pageSrc).toContain("See flagship layout");
+    expect(pageSrc).toContain("every store tap tracked");
+    expect(howSrc).toContain("ShipSprint gives every app the same conversion-focused layout.");
+
+    const emailFeature = PLAN_FEATURES.find((f) => f.label === "Email capture")!;
+    expect(
+      formatPlanFeatureText(emailFeature, emailFeature.get(planForDisplay("basic")))
+    ).toBe("Unlimited email capture");
   });
 
   it("/robots.txt serves one sitemap, explicit AI crawler groups, and Content-Signal allowing search and training", async () => {
