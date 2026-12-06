@@ -1,7 +1,6 @@
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 /* Marketing: Bento Grid · blue-panel hero + user PNG iPhone frame with measured live-screen overlay (explicit user overrides gates 2/47) · F1 knobs: tiles=5, spans=mosaic, border=hairline · H2 split diptych (ratio 7/5, divider hairline) · F5 annotated proof · T4 stat strip · N5 floating pill · Ft5 Statement (shared SiteFooter, giant wordmark + office) · studied-DNA (nexbit-temlis) */
-import "@fontsource/plus-jakarta-sans/600.css";
-import "@fontsource/plus-jakarta-sans/700.css";
+import localFont from "next/font/local";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -32,6 +31,19 @@ import {
 import { yearlySavingPercent } from "@/types/billing";
 import { ArrowRight, Check, Smartphone } from "lucide-react";
 
+const plusJakartaSans = localFont({
+  src: [
+    {
+      path: "../node_modules/@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-600-normal.woff2",
+      weight: "600",
+      style: "normal",
+    },
+  ],
+  variable: "--font-plus-jakarta",
+  display: "swap",
+  preload: true,
+});
+
 export const revalidate = 300;
 
 export const metadata: Metadata = buildMarketingMetadata({
@@ -61,7 +73,7 @@ export default async function HomePage() {
   const schemaOffers = buildSoftwareOffers(tiers);
 
   return (
-    <div className="min-h-screen bg-white font-sans text-[#131313] antialiased selection:bg-[#131313] selection:text-white dark:bg-zinc-950 dark:text-zinc-50 dark:selection:bg-zinc-50 dark:selection:text-zinc-950">
+    <div className={`${plusJakartaSans.variable} min-h-screen bg-white font-sans text-[#131313] antialiased selection:bg-[#131313] selection:text-white dark:bg-zinc-950 dark:text-zinc-50 dark:selection:bg-zinc-50 dark:selection:text-zinc-950`}>
       <JsonLdScript data={buildPlatformEntityGraph(schemaOffers)} />
       <a
         href="#main"
@@ -138,14 +150,15 @@ export default async function HomePage() {
               {/* Double iPhone Mockup Stage (Cascading diptych using user-provided mockup) */}
               <div className="relative flex items-center justify-center md:col-span-6">
                 <div className="relative flex w-full max-w-[380px] items-center justify-center py-2 sm:max-w-[430px]">
-                  {/* Back iPhone Mockup (Right) */}
+                  {/* Back iPhone Mockup (Right) — shares sizes with LCP image to avoid duplicate download */}
                   <div className="relative z-10 w-[180px] rotate-[-1.5deg] translate-x-7 translate-y-2.5 opacity-95 transition-transform duration-500 hover:translate-x-9 hover:rotate-0 sm:w-[205px] sm:translate-x-10 sm:translate-y-3 lg:w-[220px]">
                     <Image
                       src="/shipsprint-phone-mockup.png"
                       alt="ShipSprint mobile app landing page preview on iPhone"
                       width={458}
                       height={950}
-                      sizes="(max-width: 640px) 180px, (max-width: 1024px) 205px, 220px"
+                      sizes="(max-width: 640px) 190px, (max-width: 1024px) 218px, 235px"
+                      decoding="async"
                       className="h-auto w-full drop-shadow-[0_20px_40px_rgba(0,0,0,0.32)]"
                     />
                   </div>

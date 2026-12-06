@@ -369,4 +369,33 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     expect(iosNoAccountPolicy).toContain("Apple App Store");
     expect(iosNoAccountPolicy).toContain("does not require user accounts");
   });
+
+  it("Phase 4 performance: uses next/font/local latin preloads, inlineCss, and single-size hero LCP image without logo preloads", () => {
+    const nextConfigSrc = read("next.config.ts");
+    const layoutSrc = read("app/layout.tsx");
+    const pageSrc = read("app/page.tsx");
+    const logoSrc = read("components/brand/logo.tsx");
+
+    expect(nextConfigSrc).toContain("inlineCss: true");
+    expect(layoutSrc).toContain('from "next/font/local"');
+    expect(layoutSrc).not.toContain('import "@fontsource/');
+    expect(layoutSrc).toContain("inter-latin-400-normal.woff2");
+    expect(layoutSrc).toContain("inter-latin-600-normal.woff2");
+    expect(layoutSrc).toContain("geist-mono-latin-400-normal.woff2");
+
+    expect(pageSrc).toContain('from "next/font/local"');
+    expect(pageSrc).toContain("plus-jakarta-sans-latin-600-normal.woff2");
+    expect(pageSrc).not.toContain("@fontsource/plus-jakarta-sans/600.css");
+    expect(pageSrc).not.toContain("@fontsource/plus-jakarta-sans/700.css");
+
+    // Both hero mockups share the same sizes attribute so mobile does not download two image widths.
+    const heroSizesMatches = pageSrc.match(
+      /sizes="\(max-width: 640px\) 190px, \(max-width: 1024px\) 218px, 235px"/g
+    );
+    expect(heroSizesMatches?.length).toBe(2);
+
+    // Logo defaults priority to false and sets responsive sizes.
+    expect(logoSrc).toContain("priority = false");
+    expect(logoSrc).toContain('sizes="(max-width: 640px) 150px, 220px"');
+  });
 });

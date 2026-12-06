@@ -1,17 +1,5 @@
 import type { Metadata } from "next";
-// Self-hosted via Fontsource (npm-bundled, zero build-time network).
-// next/font/google was removed: it fetches from fonts.googleapis.com during
-// `next build` and breaks CI/Docker builds (Turbopack:
-// "Can't resolve '@vercel/turbopack-next/internal/font/google/font'").
-// Core UI fonts loaded globally; marketing/renderer display faces
-// (`plus-jakarta-sans`, `inter-tight`) are imported only by the routes that
-// render `font-display` so auth and dashboard pages skip unused font CSS.
-import "@fontsource/inter/400.css";
-import "@fontsource/inter/500.css";
-import "@fontsource/inter/600.css";
-import "@fontsource/inter/700.css";
-import "@fontsource/geist-mono/400.css";
-import "@fontsource/geist-mono/500.css";
+import localFont from "next/font/local";
 import "./globals.css";
 import { AnalyticsConsent } from "@/components/analytics/analytics-consent";
 import { SmoothScrollProvider } from "@/components/providers/smooth-scroll";
@@ -22,6 +10,40 @@ import {
   PLATFORM_OG_IMAGE_ALT,
   PLATFORM_SITE_NAME,
 } from "@/lib/seo-metadata";
+
+// Self-hosted via next/font/local reading bundled @fontsource latin .woff2 files
+// (zero build-time network fetches in Docker, automatic <link rel="preload">,
+// font-display: swap, and no unused cyrillic/greek/vietnamese subsets).
+const inter = localFont({
+  src: [
+    {
+      path: "../node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2",
+      weight: "400",
+      style: "normal",
+    },
+    {
+      path: "../node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2",
+      weight: "600",
+      style: "normal",
+    },
+  ],
+  variable: "--font-inter",
+  display: "swap",
+  preload: true,
+});
+
+const geistMono = localFont({
+  src: [
+    {
+      path: "../node_modules/@fontsource/geist-mono/files/geist-mono-latin-400-normal.woff2",
+      weight: "400",
+      style: "normal",
+    },
+  ],
+  variable: "--font-geist-mono",
+  display: "swap",
+  preload: true,
+});
 
 const SITE_URL = appOrigin();
 const OG_IMAGE_URL = `${SITE_URL}/og-image.jpg`;
@@ -81,7 +103,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className="h-full antialiased"
+      className={`${inter.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-white text-zinc-900 dark:bg-black dark:text-zinc-50">
         {/* Third-party analytics (GTM + Minilytics) are consent-gated and

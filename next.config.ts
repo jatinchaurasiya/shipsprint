@@ -33,6 +33,12 @@ const nextConfig: NextConfig = {
   // Do not advertise the framework.
   poweredByHeader: false,
 
+  // Inline Tailwind CSS into SSR/ISR HTML so mobile visitors and Lighthouse
+  // incur zero render-blocking stylesheet requests on first load.
+  experimental: {
+    inlineCss: true,
+  },
+
   // Emits a self-contained server bundle for the Docker image in Phase 9.
   output: "standalone",
 

@@ -33,6 +33,8 @@ export function ShipSprintLogo({
             alt="ShipSprint"
             width={796}
             height={133}
+            sizes="(max-width: 640px) 150px, 220px"
+            decoding={priority ? "sync" : "async"}
             className={clsx(heightClass, "object-contain dark:hidden")}
             priority={priority}
           />
@@ -42,6 +44,8 @@ export function ShipSprintLogo({
             alt="ShipSprint"
             width={796}
             height={133}
+            sizes="(max-width: 640px) 150px, 220px"
+            decoding={priority ? "sync" : "async"}
             className={clsx(heightClass, "object-contain hidden dark:block")}
             priority={priority}
           />
@@ -54,6 +58,8 @@ export function ShipSprintLogo({
             alt="ShipSprint"
             width={425}
             height={299}
+            sizes="48px"
+            decoding={priority ? "sync" : "async"}
             className={clsx(heightClass, "object-contain dark:hidden")}
             priority={priority}
           />
@@ -63,6 +69,8 @@ export function ShipSprintLogo({
             alt="ShipSprint"
             width={425}
             height={299}
+            sizes="48px"
+            decoding={priority ? "sync" : "async"}
             className={clsx(heightClass, "object-contain hidden dark:block")}
             priority={priority}
           />
