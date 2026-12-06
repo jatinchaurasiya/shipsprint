@@ -1,5 +1,6 @@
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 import type { MetadataRoute } from "next";
+import { BLOG_POSTS } from "@/lib/blog-posts";
 import { classifyHost } from "@/lib/host";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolvePublicSite } from "@/lib/site-lookup";
@@ -293,6 +294,24 @@ export async function resolveSitemapEntries(
       changeFrequency: "weekly",
       priority: 0.8,
     },
+    {
+      url: `${baseUrl}/for/indie-makers`,
+      lastModified: staticLastMod,
+      changeFrequency: "weekly",
+      priority: 0.8,
+    },
+    {
+      url: `${baseUrl}/blog`,
+      lastModified: staticLastMod,
+      changeFrequency: "weekly",
+      priority: 0.8,
+    },
+    ...BLOG_POSTS.map((post) => ({
+      url: `${baseUrl}${post.path}`,
+      lastModified: new Date(`${post.updatedAt}T00:00:00.000Z`),
+      changeFrequency: "monthly" as const,
+      priority: 0.7,
+    })),
     {
       url: `${baseUrl}/examples`,
       lastModified: staticLastMod,

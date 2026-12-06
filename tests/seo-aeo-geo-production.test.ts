@@ -431,4 +431,69 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     expect(consentSrc).toContain("Analytics stay off unless accepted.");
     expect(consentSrc).toContain("requestIdleCallback");
   });
+
+  it("Phase 5C /blog hub, 6 guides, /for/indie-makers, and IndexNow are wired cleanly and pass SlopMonster", async () => {
+    const { BLOG_POSTS } = await import("@/lib/blog-posts");
+    const { isMarketingPath } = await import("@/lib/consent");
+    const { resolveSitemapEntries } = await import("@/lib/sitemap");
+    const { GET: getLlms } = await import("@/app/llms.txt/route");
+    const { INDEXNOW_KEY, INDEXNOW_KEY_PATH } = await import("@/lib/indexnow");
+    const { buildArticleEntityGraph } = await import("@/components/seo/json-ld");
+
+    expect(BLOG_POSTS.length).toBe(6);
+    expect(isMarketingPath("/blog")).toBe(true);
+    expect(isMarketingPath("/for/indie-makers")).toBe(true);
+
+    const sitemapEntries = await resolveSitemapEntries("shipsprint.site");
+    const sitemapUrls = new Set(sitemapEntries.map((e) => e.url));
+    expect(sitemapUrls.has("https://shipsprint.site/blog")).toBe(true);
+    expect(sitemapUrls.has("https://shipsprint.site/for/indie-makers")).toBe(true);
+
+    const llmsRes = await getLlms(
+      new Request("https://shipsprint.site/llms.txt", {
+        headers: { host: "shipsprint.site" },
+      }) as any
+    );
+    const llmsBody = await llmsRes.text();
+    expect(llmsBody).toContain("https://shipsprint.site/blog");
+    expect(llmsBody).toContain("https://shipsprint.site/for/indie-makers");
+
+    for (const post of BLOG_POSTS) {
+      expect(isMarketingPath(post.path)).toBe(true);
+      expect(sitemapUrls.has(`https://shipsprint.site${post.path}`), post.path).toBe(true);
+      expect(llmsBody, post.path).toContain(`https://shipsprint.site${post.path}`);
+      expect(post.titleTag.length, `${post.slug} title <= 60`).toBeLessThanOrEqual(60);
+      expect(post.metaDescription.length, `${post.slug} desc >= 120`).toBeGreaterThanOrEqual(120);
+      expect(post.metaDescription.length, `${post.slug} desc <= 155`).toBeLessThanOrEqual(155);
+
+      const chunks = [
+        post.h1,
+        post.quickAnswer,
+        ...post.sections.flatMap((s) => [s.heading, ...s.paragraphs, ...(s.bullets ?? [])]),
+      ];
+      for (const chunk of chunks) {
+        const audit = auditCopy(chunk, { allowProof: true });
+        expect(audit.isClean, `Blog ${post.slug} slop: ${JSON.stringify(audit.hits)}`).toBe(true);
+      }
+    }
+
+    const articleGraph = buildArticleEntityGraph({
+      items: [
+        { name: "Home", url: "https://shipsprint.site/" },
+        { name: "Blog", url: "https://shipsprint.site/blog" },
+      ],
+      headline: BLOG_POSTS[0]!.h1,
+      description: BLOG_POSTS[0]!.metaDescription,
+      url: `https://shipsprint.site${BLOG_POSTS[0]!.path}`,
+      datePublished: BLOG_POSTS[0]!.publishedAt,
+      dateModified: BLOG_POSTS[0]!.updatedAt,
+    });
+    const articleJson = JSON.stringify(articleGraph);
+    expect(articleJson).toContain('"@type":"Article"');
+    expect(articleJson).toContain('"Jatin Chaurasiya"');
+
+    expect(read(`public${INDEXNOW_KEY_PATH}`).trim()).toBe(INDEXNOW_KEY);
+    expect(read("scripts/ping-indexnow.mjs")).toContain(INDEXNOW_KEY);
+    expect(read(".github/workflows/deploy.yml")).toContain("ping-indexnow.mjs");
+  });
 });

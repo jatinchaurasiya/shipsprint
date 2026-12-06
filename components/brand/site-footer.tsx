@@ -115,6 +115,12 @@ export function SiteFooter() {
               <Link href="/faq" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
                 FAQ
               </Link>
+              <Link href="/blog" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
+                Blog
+              </Link>
+              <Link href="/for/indie-makers" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
+                Indie Devs
+              </Link>
               <Link href="/examples" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
                 Examples
               </Link>

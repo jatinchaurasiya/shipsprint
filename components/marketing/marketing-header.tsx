@@ -3,7 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { ShipSprintLogo } from "@/components/brand/logo";
 import { MobileMenu } from "@/components/marketing/mobile-menu";
 
-export function MarketingHeader({ activePath = "/" }: { activePath?: "/" | "/pricing" | "/faq" }) {
+export function MarketingHeader({ activePath = "/" }: { activePath?: "/" | "/pricing" | "/faq" | "/blog" }) {
   const navClass = (active: boolean) =>
     active
       ? "whitespace-nowrap text-[#131313] font-semibold dark:text-white"
@@ -31,6 +31,9 @@ export function MarketingHeader({ activePath = "/" }: { activePath?: "/" | "/pri
           </Link>
           <Link href="/faq" className={navClass(activePath === "/faq")}>
             FAQ
+          </Link>
+          <Link href="/blog" className={navClass(activePath === "/blog")}>
+            Blog
           </Link>
         </nav>
         <div className="flex items-center gap-1.5 leading-none sm:gap-2">

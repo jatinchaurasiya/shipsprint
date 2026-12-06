@@ -102,6 +102,56 @@ export function buildSubpageEntityGraph(
   };
 }
 
+export function buildArticleEntityGraph(options: {
+  items: BreadcrumbItem[];
+  headline: string;
+  description: string;
+  url: string;
+  datePublished: string;
+  dateModified: string;
+}): Record<string, unknown> {
+  const baseUrl = `${LEGAL_ENTITY.website}/`;
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      buildOrganizationNode(),
+      {
+        "@type": "WebSite",
+        "@id": `${baseUrl}#website`,
+        url: baseUrl,
+        name: LEGAL_ENTITY.brand,
+        description: PLATFORM_ENTITY_DESCRIPTION,
+        publisher: {
+          "@id": `${baseUrl}#organization`,
+        },
+      },
+      buildBreadcrumbNode(options.items),
+      {
+        "@type": "Article",
+        "@id": `${options.url}#article`,
+        headline: options.headline,
+        description: options.description,
+        datePublished: options.datePublished,
+        dateModified: options.dateModified,
+        mainEntityOfPage: {
+          "@type": "WebPage",
+          "@id": options.url,
+        },
+        author: {
+          "@type": "Person",
+          name: LEGAL_ENTITY.operatorName,
+          url: `${LEGAL_ENTITY.website}/about`,
+        },
+        publisher: {
+          "@id": `${baseUrl}#organization`,
+        },
+        image: `${LEGAL_ENTITY.website}/og-image.jpg`,
+      },
+    ],
+  };
+}
+
 export function buildSoftwareNode(offers: Record<string, unknown>[]): Record<string, unknown> {
   const baseUrl = `${LEGAL_ENTITY.website}/`;
 

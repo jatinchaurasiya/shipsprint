@@ -291,3 +291,6 @@ jobs:
           [ "$code" = "403" ] || { echo "::error::/api/caddy/ask did not deny an unknown domain (got $code)"; exit 1; }
 
           echo "Post-deploy smoke check passed."
+
+          echo "Notifying IndexNow (Bing, DuckDuckGo, Yandex) of sitemap URLs..."
+          node scripts/ping-indexnow.mjs || echo "::warning::IndexNow notification returned non-2xx; continuing deploy."

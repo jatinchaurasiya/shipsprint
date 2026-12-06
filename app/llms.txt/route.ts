@@ -1,5 +1,6 @@
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 import { NextResponse, type NextRequest } from "next/server";
+import { BLOG_POSTS } from "@/lib/blog-posts";
 import { classifyHost } from "@/lib/host";
 import { requestHost } from "@/lib/sitemap";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -30,6 +31,11 @@ function buildPlatformLlmsTxt(baseUrl: string): string {
     `- [Android App Landing Page Builder](${baseUrl}/android-app-landing-page): Google Play badges, QR codes, and Data Safety privacy pages`,
     `- [App Store Landing Page Builder](${baseUrl}/app-store-landing-page): Store-link to live landing page workflow`,
     `- [App Launch Landing Page](${baseUrl}/use-cases/app-launch): Pre-launch waitlists and release-day store switches`,
+    `- [For Indie App Developers](${baseUrl}/for/indie-makers): Solo launch workflow, $0 start, and custom domains`,
+    `- [Blog](${baseUrl}/blog): Guides on building mobile app landing pages, Universal Links, and store review`,
+    ...BLOG_POSTS.map(
+      (post) => `- [${post.h1}](${baseUrl}${post.path}): ${post.metaDescription}`
+    ),
     `- [ShipSprint vs Carrd](${baseUrl}/compare/shipsprint-vs-carrd): Comparison for mobile app landing pages`,
     `- [ShipSprint vs Framer](${baseUrl}/compare/shipsprint-vs-framer): Speed, cost, and app-specific layout comparison`,
     `- [ShipSprint vs AppLaunchFlow](${baseUrl}/compare/shipsprint-vs-applaunchflow): Pricing and feature comparison`,

@@ -32,7 +32,7 @@
 # public ISR-cacheable marketing/SEO routes from no-store while keeping strict
 # no-store caching on /dashboard, /login, /signup, /auth, /api, and /site.
 (no_cache) {
-	@dynamic not path /_next/static/* /_next/image* /uploads/* / /imprint /privacy /terms /about /pricing /faq /examples /blog /blog/* /compare/* /tools/* /for/* /use-cases/* /ios-app-landing-page /android-app-landing-page /app-store-landing-page /robots.txt /sitemap.xml /llms.txt
+	@dynamic not path /_next/static/* /_next/image* /uploads/* / /imprint /privacy /terms /about /pricing /faq /examples /blog /blog/* /compare/* /tools/* /for/* /use-cases/* /ios-app-landing-page /android-app-landing-page /app-store-landing-page /robots.txt /sitemap.xml /llms.txt /f4a8e9c2b1d74e639a2f80c1d5e4b7a9.txt
 	header @dynamic Cache-Control "no-store, no-cache, must-revalidate"
 }
 

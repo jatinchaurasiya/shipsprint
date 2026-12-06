@@ -61,6 +61,7 @@ function isNonHtmlPath(pathname: string): boolean {
     pathname === "/sitemap.xml" ||
     pathname === "/site.xml" ||
     pathname === "/llms.txt" ||
+    pathname === "/f4a8e9c2b1d74e639a2f80c1d5e4b7a9.txt" ||
     pathname === "/favicon.ico"
   );
 }

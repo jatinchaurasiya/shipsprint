@@ -63,6 +63,8 @@ const MARKETING_PATHS = new Set([
   "/android-app-landing-page",
   "/app-store-landing-page",
   "/use-cases/app-launch",
+  "/for/indie-makers",
+  "/blog",
   "/compare/shipsprint-vs-carrd",
   "/compare/shipsprint-vs-framer",
   "/compare/shipsprint-vs-applaunchflow",
@@ -83,7 +85,8 @@ function normalizePath(pathname: string): string {
 /** True when `pathname` is part of the public marketing surface. */
 export function isMarketingPath(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
-  return MARKETING_PATHS.has(normalizePath(pathname));
+  const normalized = normalizePath(pathname);
+  return MARKETING_PATHS.has(normalized) || normalized.startsWith("/blog/");
 }
 
 /**

@@ -11,6 +11,8 @@ const MOBILE_NAV_LINKS = [
   { label: "Flagship layout", href: "/examples" },
   { label: "Pricing", href: "/pricing" },
   { label: "FAQ", href: "/faq" },
+  { label: "Blog", href: "/blog" },
+  { label: "Indie devs", href: "/for/indie-makers" },
   { label: "Privacy generator", href: "/tools/privacy-policy-generator" },
   { label: "About", href: "/about" },
 ];

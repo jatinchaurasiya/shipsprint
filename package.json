@@ -20,7 +20,8 @@
     "test:coverage": "vitest run --coverage",
     "db:sync": "node scripts/db-sync.mjs",
     "db:apply": "node scripts/db-sync.mjs --apply",
-    "db:validate": "python scripts/validate_schema.py"
+    "db:validate": "python scripts/validate_schema.py",
+    "indexnow:ping": "node scripts/ping-indexnow.mjs"
   },
   "engines": {
     "node": ">=20.9.0"

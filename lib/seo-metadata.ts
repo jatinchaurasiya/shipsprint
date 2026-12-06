@@ -13,9 +13,14 @@ export function buildMarketingMetadata(options: {
   title: string;
   description: string;
   path: string;
+  type?: "website" | "article";
+  publishedTime?: string;
+  modifiedTime?: string;
+  authors?: string[];
 }): Metadata {
   const siteUrl = appOrigin();
   const ogImageUrl = `${siteUrl}/og-image.jpg`;
+  const ogType = options.type ?? "website";
 
   return {
     title: options.title,
@@ -24,11 +29,18 @@ export function buildMarketingMetadata(options: {
       canonical: options.path,
     },
     openGraph: {
-      type: "website",
+      type: ogType,
       url: options.path === "/" ? siteUrl : `${siteUrl}${options.path}`,
       siteName: PLATFORM_SITE_NAME,
       title: options.title,
       description: options.description,
+      ...(ogType === "article"
+        ? {
+            publishedTime: options.publishedTime,
+            modifiedTime: options.modifiedTime,
+            authors: options.authors,
+          }
+        : {}),
       images: [
         {
           url: ogImageUrl,

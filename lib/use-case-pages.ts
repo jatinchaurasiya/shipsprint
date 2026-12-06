@@ -251,4 +251,61 @@ export const USE_CASE_PAGES: Record<string, UseCasePageData> = {
       { label: "Compare Plans & Pricing", href: "/pricing" },
     ],
   },
+  "indie-makers": {
+    slug: "indie-makers",
+    path: "/for/indie-makers",
+    eyebrow: "Indie Developers",
+    titleTag: "Landing Page Builder for Indie App Developers — ShipSprint",
+    metaDescription:
+      "Ship your mobile app landing page in minutes without React or CSS. Free forever tier, $3.99/mo custom domains, legal pages, and tap analytics.",
+    h1: "Spend weekends shipping your app, not coding a website.",
+    lead: "ShipSprint gives solo developers and indie studios one fast landing page layout built for iOS and Android downloads, starting at $0 forever.",
+    answerHeading: "Why solo mobile developers use a single-layout builder",
+    answerBody:
+      "Generic website builders ask you to spend hours aligning breakpoints, sourcing store badges, and writing separate privacy routes before you can submit to Apple or Google. ShipSprint gives you one tested layout so you fill in your app details and publish in under 3 minutes.",
+    highlights: [
+      {
+        title: "Free forever on a subdomain",
+        body: "Launch 1 published mobile app page at $0 forever with up to 100 email waitlist signups while you validate demand before buying a custom domain.",
+      },
+      {
+        title: "Low-cost custom domains ($3.99/mo)",
+        body: "Attach your own domain for $3.99/month or $35.99/year on Basic (up to 3 app pages) with automated Let's Encrypt HTTPS and release blog routes.",
+      },
+      {
+        title: "Store review links wired in",
+        body: "Generate /privacy, /terms plus /support on the same domain so App Store Connect and Google Play Console review fields are handled on day one.",
+      },
+    ],
+    checklistTitle: "Built for solo launches from v0.1 to v2.0",
+    checklistItems: [
+      "Direct App Store, Google Play plus TestFlight link support",
+      "Email capture with CSV export in your dashboard",
+      "Cookieless store-button tap tracking with zero cookie banner required on your app site",
+      "Optional release notes on /blog (10 posts on Basic, unlimited on Pro)",
+    ],
+    faqs: [
+      {
+        id: "indie-free-start",
+        q: "Can I launch on ShipSprint before making any revenue?",
+        a: "Yes. The Free plan costs $0 forever for 1 published app page on yourapp.shipsprint.site, including App Store and Google Play buttons plus up to 100 waitlist subscribers.",
+      },
+      {
+        id: "indie-multi-app",
+        q: "What if I run multiple indie apps under one studio?",
+        a: "Basic ($3.99/month) supports up to 3 published app landing pages, and Pro ($9.99/month) supports up to 10 app pages inside one account and dashboard.",
+      },
+      {
+        id: "indie-code-control",
+        q: "Do I have to touch HTML or server hosting to add custom domains?",
+        a: "No. Point your DNS CNAME or A record inside the dashboard and Caddy handles TLS certificates and HTTPS renewals automatically.",
+      },
+    ],
+    relatedLinks: [
+      { label: "See Flagship Layout", href: "/examples" },
+      { label: "App Launch Guide", href: "/blog/how-to-create-app-landing-page" },
+      { label: "ShipSprint vs Carrd", href: "/compare/shipsprint-vs-carrd" },
+      { label: "Compare Plans & Pricing", href: "/pricing" },
+    ],
+  },
 };
