@@ -62,6 +62,7 @@ const MARKETING_PATHS = new Set([
   "/ios-app-landing-page",
   "/android-app-landing-page",
   "/app-store-landing-page",
+  "/google-play-landing-page",
   "/use-cases/app-launch",
   "/for/indie-makers",
   "/blog",
@@ -89,6 +90,7 @@ export function isMarketingPath(pathname: string | null | undefined): boolean {
   return (
     MARKETING_PATHS.has(normalized) ||
     normalized.startsWith("/blog/") ||
+    normalized.startsWith("/use-cases/") ||
     normalized.startsWith("/compare/") ||
     normalized.startsWith("/alternatives/") ||
     normalized.startsWith("/best/")

@@ -4,6 +4,7 @@ import { ALTERNATIVE_PAGES } from "@/lib/alternative-pages";
 import { BEST_PAGES } from "@/lib/best-pages";
 import { BLOG_POSTS } from "@/lib/blog-posts";
 import { COMPARE_PAGES } from "@/lib/compare-pages";
+import { USE_CASE_PAGES } from "@/lib/use-case-pages";
 import { classifyHost } from "@/lib/host";
 import { requestHost } from "@/lib/sitemap";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -30,11 +31,9 @@ function buildPlatformLlmsTxt(baseUrl: string): string {
     `- [App Privacy Policy Generator](${baseUrl}/tools/privacy-policy-generator): Free privacy policy generator for iOS and Android submissions`,
     "",
     "## Platform & Comparison Pages",
-    `- [iOS App Landing Page Builder](${baseUrl}/ios-app-landing-page): App Store badges, TestFlight links, and Guideline 5.1.1(v) privacy URLs`,
-    `- [Android App Landing Page Builder](${baseUrl}/android-app-landing-page): Google Play badges, QR codes, and Data Safety privacy pages`,
-    `- [App Store Landing Page Builder](${baseUrl}/app-store-landing-page): Store-link to live landing page workflow`,
-    `- [App Launch Landing Page](${baseUrl}/use-cases/app-launch): Pre-launch waitlists and release-day store switches`,
-    `- [For Indie App Developers](${baseUrl}/for/indie-makers): Solo launch workflow, $0 start, and custom domains`,
+    ...Object.values(USE_CASE_PAGES).map(
+      (page) => `- [${page.h1}](${baseUrl}${page.path}): ${page.metaDescription}`
+    ),
     `- [Blog](${baseUrl}/blog): Guides on building mobile app landing pages, Universal Links, and store review`,
     ...BLOG_POSTS.map(
       (post) => `- [${post.h1}](${baseUrl}${post.path}): ${post.metaDescription}`

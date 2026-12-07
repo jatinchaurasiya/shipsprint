@@ -585,4 +585,43 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
       expect(JSON.stringify(listGraph)).toContain('"@type":"ItemList"');
     }
   });
+
+  it("Use-case and Google Play pages (waitlist, pre-launch, product-hunt, beta-testing, app-downloads, google-play) pass SEO and SlopMonster", async () => {
+    const { USE_CASE_PAGES } = await import("@/lib/use-case-pages");
+    const { isMarketingPath } = await import("@/lib/consent");
+    const { resolveSitemapEntries } = await import("@/lib/sitemap");
+    const { GET: getLlms } = await import("@/app/llms.txt/route");
+
+    expect(Object.keys(USE_CASE_PAGES).length).toBe(11);
+    expect(read("infra/Caddyfile")).toContain("/google-play-landing-page");
+
+    const sitemapUrls = new Set(
+      (await resolveSitemapEntries("shipsprint.site")).map((e) => e.url)
+    );
+    const llmsBody = await (
+      await getLlms(
+        new Request("https://shipsprint.site/llms.txt", {
+          headers: { host: "shipsprint.site" },
+        }) as any
+      )
+    ).text();
+
+    for (const slug of [
+      "waitlist-landing-page",
+      "pre-launch-landing-page",
+      "product-hunt-launch",
+      "beta-testing-landing-page",
+      "app-downloads",
+      "google-play-landing-page",
+    ]) {
+      const page = USE_CASE_PAGES[slug]!;
+      expect(page).toBeDefined();
+      expect(isMarketingPath(page.path)).toBe(true);
+      expect(sitemapUrls.has(`https://shipsprint.site${page.path}`), page.path).toBe(true);
+      expect(llmsBody, page.path).toContain(`https://shipsprint.site${page.path}`);
+      expect(page.titleTag.length, `${slug} title <= 60`).toBeLessThanOrEqual(60);
+      expect(page.metaDescription.length, `${slug} desc >= 120`).toBeGreaterThanOrEqual(120);
+      expect(page.metaDescription.length, `${slug} desc <= 155`).toBeLessThanOrEqual(155);
+    }
+  });
 });

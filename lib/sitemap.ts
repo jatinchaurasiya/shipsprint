@@ -4,6 +4,7 @@ import { ALTERNATIVE_PAGES } from "@/lib/alternative-pages";
 import { BEST_PAGES } from "@/lib/best-pages";
 import { BLOG_POSTS } from "@/lib/blog-posts";
 import { COMPARE_PAGES } from "@/lib/compare-pages";
+import { USE_CASE_PAGES } from "@/lib/use-case-pages";
 import { classifyHost } from "@/lib/host";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolvePublicSite } from "@/lib/site-lookup";
@@ -273,36 +274,12 @@ export async function resolveSitemapEntries(
       changeFrequency: "weekly",
       priority: 0.8,
     },
-    {
-      url: `${baseUrl}/ios-app-landing-page`,
+    ...Object.values(USE_CASE_PAGES).map((page) => ({
+      url: `${baseUrl}${page.path}`,
       lastModified: staticLastMod,
-      changeFrequency: "weekly",
+      changeFrequency: "weekly" as const,
       priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/android-app-landing-page`,
-      lastModified: staticLastMod,
-      changeFrequency: "weekly",
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/app-store-landing-page`,
-      lastModified: staticLastMod,
-      changeFrequency: "weekly",
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/use-cases/app-launch`,
-      lastModified: staticLastMod,
-      changeFrequency: "weekly",
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/for/indie-makers`,
-      lastModified: staticLastMod,
-      changeFrequency: "weekly",
-      priority: 0.8,
-    },
+    })),
     {
       url: `${baseUrl}/blog`,
       lastModified: staticLastMod,

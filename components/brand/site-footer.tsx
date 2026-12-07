@@ -133,6 +133,15 @@ export function SiteFooter() {
               <Link href="/android-app-landing-page" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
                 Android Apps
               </Link>
+              <Link href="/google-play-landing-page" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
+                Google Play
+              </Link>
+              <Link href="/use-cases/waitlist-landing-page" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
+                Waitlists
+              </Link>
+              <Link href="/use-cases/product-hunt-launch" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
+                Product Hunt
+              </Link>
               <Link href="/tools/privacy-policy-generator" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
                 Privacy Generator
               </Link>
