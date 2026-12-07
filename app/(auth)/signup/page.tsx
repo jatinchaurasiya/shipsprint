@@ -3,6 +3,7 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { AuthSeasonalBackground } from "@/components/auth/auth-seasonal-background";
 import { ShipSprintLogo } from "@/components/brand/logo";
 import { createClient } from "@/lib/supabase/client";
 import { appOrigin, postSignupDestination } from "@/lib/redirect";
@@ -139,8 +140,9 @@ function SignupForm() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#fafafa] dark:bg-[#09090b] px-4 py-12 selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900">
-      <div className="w-full max-w-[420px]">
+    <div className="relative isolate min-h-screen flex items-center justify-center overflow-hidden bg-[#fafafa] dark:bg-[#09090b] px-4 py-12 selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900">
+      <AuthSeasonalBackground />
+      <div className="relative z-10 w-full max-w-[420px]">
         {/* Logo & Header */}
         <div className="text-center mb-8">
           <div className="flex justify-center mb-6">

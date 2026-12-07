@@ -1,5 +1,8 @@
 import type { NextConfig } from "next";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
+const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 const isProd = process.env.NODE_ENV === "production";
 
 /**
@@ -30,6 +33,12 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Pin Turbopack's workspace root to this repository so parent-directory
+  // lockfiles outside the project never trigger root-detection warnings.
+  turbopack: {
+    root: projectRoot,
+  },
+
   // Do not advertise the framework.
   poweredByHeader: false,
 
