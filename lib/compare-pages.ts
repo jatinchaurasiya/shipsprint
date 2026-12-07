@@ -341,4 +341,228 @@ export const COMPARE_PAGES: Record<string, ComparePageData> = {
       { label: "Compare Plans & Pricing", href: "/pricing" },
     ],
   },
+  "shipsprint-vs-unicorn-platform": {
+    slug: "shipsprint-vs-unicorn-platform",
+    path: "/compare/shipsprint-vs-unicorn-platform",
+    competitorName: "Unicorn Platform",
+    eyebrow: "Comparison",
+    titleTag: "ShipSprint vs Unicorn Platform for App Pages — Comparison",
+    metaDescription:
+      "Compare ShipSprint and Unicorn Platform for mobile app landing pages: $0 live free tier vs 0 free live sites, custom domains ($3.99/mo vs $9–$14/mo).",
+    h1: "ShipSprint vs Unicorn Platform for mobile app pages",
+    lead: "Unicorn Platform is an AI landing page builder for general SaaS and startups. ShipSprint is built specifically for iOS and Android apps with a $0 live free tier.",
+    verdictTitle: "Free live subdomain vs general SaaS website blocks",
+    verdictBody:
+      "Unicorn Platform's Free (Lurker) plan works only as a drafting workspace with 0 live published websites, and custom domains start on Maker at $14/month ($9/month billed annually) while branding removal requires Startup ($49/month or $29/month annual). ShipSprint lets you publish 1 mobile app page live at $0 forever and adds custom domains plus branding removal on Basic at $3.99/month ($35.99/year).",
+    rows: [
+      {
+        dimension: "Free live website",
+        shipsprint: "Yes ($0 forever, 1 live page on shipsprint.site)",
+        competitor: "No (Lurker plan allows 0 published websites)",
+      },
+      {
+        dimension: "Custom domain entry price",
+        shipsprint: "$3.99/month or $35.99/year (Basic, 3 app sites)",
+        competitor: "$14/month monthly or $9/month annual (Maker, 1 site)",
+      },
+      {
+        dimension: "Remove platform badge",
+        shipsprint: "Included on Basic ($3.99/month)",
+        competitor: "Requires Startup ($49/month or $29/month annual)",
+      },
+      {
+        dimension: "App Store & Google Play blocks",
+        shipsprint: "Native store badges, TestFlight links plus QR codes",
+        competitor: "Generic SaaS sections you adapt manually",
+      },
+      {
+        dimension: "Hosted Privacy, Terms & Support",
+        shipsprint: "Built-in /privacy, /terms plus /support routes",
+        competitor: "Custom pages written manually",
+      },
+      {
+        dimension: "Store tap analytics",
+        shipsprint: "First-party cookieless tap tracking included",
+        competitor: "Requires adding external scripts or GA",
+      },
+    ],
+    chooseShipSprint: [
+      "You want a live mobile app landing page at $0 forever on a subdomain before upgrading.",
+      "You want custom domains plus branding removal at $3.99/month instead of $29–$49/month.",
+      "You want App Store badges, Google Play buttons plus hosted /privacy and /support routes wired in.",
+    ],
+    chooseCompetitor: [
+      "You are building a multi-page B2B SaaS marketing site rather than a mobile app page.",
+      "You prefer Unicorn Platform's AI section generator and unlimited pages per SaaS site.",
+    ],
+    faqs: [
+      {
+        id: "unicorn-free-publish",
+        q: "Can you publish a live app site on Unicorn Platform for free?",
+        a: "No. Unicorn Platform's Lurker plan lets you test the editor, but allows 0 live published websites. ShipSprint's Free plan publishes 1 app page live at $0 forever.",
+      },
+      {
+        id: "unicorn-cost",
+        q: "How much cheaper is ShipSprint for removing branding on a custom domain?",
+        a: "ShipSprint Basic removes branding and includes a custom domain for $3.99/month ($35.99/year). Removing Unicorn Platform's badge requires the Startup tier ($29/month annual or $49/month monthly).",
+      },
+      {
+        id: "unicorn-blog",
+        q: "Does ShipSprint also include blog posts like Unicorn Platform?",
+        a: "Yes. Basic ($3.99/month) includes up to 10 blog pages per app site, and Pro ($9.99/month) includes unlimited blog pages plus structured SEO schema.",
+      },
+    ],
+    relatedLinks: [
+      { label: "Free App Landing Page Builders", href: "/best/free-app-landing-page-builders" },
+      { label: "ShipSprint vs Carrd", href: "/compare/shipsprint-vs-carrd" },
+      { label: "Free Privacy Policy Generator", href: "/tools/privacy-policy-generator" },
+      { label: "See ShipSprint Pricing", href: "/pricing" },
+    ],
+  },
+  "shipsprint-vs-swipe-pages": {
+    slug: "shipsprint-vs-swipe-pages",
+    path: "/compare/shipsprint-vs-swipe-pages",
+    competitorName: "Swipe Pages",
+    eyebrow: "Comparison",
+    titleTag: "ShipSprint vs Swipe Pages for Mobile Apps — Comparison",
+    metaDescription:
+      "Compare ShipSprint and Swipe Pages for mobile app sites: $0 free forever tier vs $29+/mo paid-ad plans, store buttons, legal pages, and pricing.",
+    h1: "ShipSprint vs Swipe Pages for mobile app pages",
+    lead: "Swipe Pages is an AMP campaign landing page builder priced for marketing teams running paid ads. ShipSprint is built for indie iOS and Android developers starting at $0.",
+    verdictTitle: "Paid-ad AMP agency tool vs $0–$3.99/mo indie app builder",
+    verdictBody:
+      "Swipe Pages offers only a 14-day trial with paid plans starting around $29/month (Startup, annual, capped around 20,000 monthly visitors) and $59–$99+/month for A/B testing. ShipSprint lets indie app makers stay free forever on a subdomain or connect a custom domain for $3.99/month with no monthly visitor caps.",
+    rows: [
+      {
+        dimension: "Free forever plan",
+        shipsprint: "Yes ($0 forever, 1 page on shipsprint.site)",
+        competitor: "No (14-day free trial only)",
+      },
+      {
+        dimension: "Entry paid pricing",
+        shipsprint: "$3.99/month or $35.99/year (Basic)",
+        competitor: "Around $29/month (Startup, billed annually)",
+      },
+      {
+        dimension: "Monthly visitor limits",
+        shipsprint: "No strict visitor cap on platform pages",
+        competitor: "Traffic tiers (~20k Startup, ~50k Marketer)",
+      },
+      {
+        dimension: "Store buttons & App Review legal links",
+        shipsprint: "Built-in App Store, Google Play plus /privacy routes",
+        competitor: "General ad-funnel templates requiring manual setup",
+      },
+      {
+        dimension: "A/B split testing & AMP",
+        shipsprint: "Focused single flagship layout (fast HTML + inline CSS)",
+        competitor: "Native AMP pages and A/B testing (Marketer tier+)",
+      },
+    ],
+    chooseShipSprint: [
+      "You want an evergreen iOS and Android app home at $0 free or $3.99/month without ad-agency pricing.",
+      "You need App Store Connect and Google Play privacy policy pages hosted on the same domain.",
+      "You want predictable pricing with zero monthly visitor cap upgrades.",
+    ],
+    chooseCompetitor: [
+      "You run high-spend paid ad campaigns requiring AMP pages and A/B split testing across client sub-accounts.",
+      "You manage landing pages for ad-agency clients at $59–$199/month.",
+    ],
+    faqs: [
+      {
+        id: "swipe-free",
+        q: "Does Swipe Pages have a free plan for indie apps?",
+        a: "No. Swipe Pages offers a 14-day trial before requiring a paid Startup subscription around $29/month. ShipSprint keeps 1 published app page free forever.",
+      },
+      {
+        id: "swipe-speed",
+        q: "Are ShipSprint pages fast on phones without AMP?",
+        a: "Yes. ShipSprint serves static/ISR cached HTML with inline CSS alongside preloaded local fonts and optimized AVIF/WebP phone screenshots so pages paint cleanly on mobile.",
+      },
+      {
+        id: "swipe-store",
+        q: "Which handles App Store and Google Play badges out of the box?",
+        a: "ShipSprint builds native App Store, Google Play plus TestFlight badges directly into its flagship layout alongside QR codes and cookieless tap tracking.",
+      },
+    ],
+    relatedLinks: [
+      { label: "Best App Landing Page Builders", href: "/best/app-landing-page-builders" },
+      { label: "ShipSprint vs Framer", href: "/compare/shipsprint-vs-framer" },
+      { label: "iOS App Landing Page Builder", href: "/ios-app-landing-page" },
+      { label: "See ShipSprint Pricing", href: "/pricing" },
+    ],
+  },
+  "shipsprint-vs-webflow": {
+    slug: "shipsprint-vs-webflow",
+    path: "/compare/shipsprint-vs-webflow",
+    competitorName: "Webflow",
+    eyebrow: "Comparison",
+    titleTag: "ShipSprint vs Webflow for App Landing Pages — Comparison",
+    metaDescription:
+      "Compare ShipSprint and Webflow for mobile app sites: $3.99/mo custom domain + blog vs $15–$25/mo annual Webflow Site plans, setup speed, and AASA.",
+    h1: "ShipSprint vs Webflow for mobile app landing pages",
+    lead: "Webflow is a visual CSS design and CMS studio for custom websites. ShipSprint gives mobile developers one app-focused layout that goes live in minutes.",
+    verdictTitle: "Structured 3-minute app builder vs visual CSS studio",
+    verdictBody:
+      "Webflow's Starter plan ($0) caps you at 2 static pages on a webflow.io subdomain, Basic ($15/month annual) adds a custom domain without CMS/blog support, and Premium ($25/month annual) adds CMS collections plus Well-Known file hosting (including AASA). ShipSprint starts at $0 forever and gives you custom domains plus 10 blog posts on Basic for $3.99/month.",
+    rows: [
+      {
+        dimension: "Free plan limits",
+        shipsprint: "$0 forever, 1 full app page + legal subpages",
+        competitor: "Starter $0 on webflow.io (max 2 static pages, 50 form submits)",
+      },
+      {
+        dimension: "Custom domain entry price",
+        shipsprint: "$3.99/month or $35.99/year (Basic, includes 10 blog posts)",
+        competitor: "$15/month billed annually ($25/mo monthly, Basic without CMS)",
+      },
+      {
+        dimension: "Custom domain + blog/CMS",
+        shipsprint: "$3.99/month (10 posts) or $9.99/month (unlimited posts)",
+        competitor: "$25/month annual ($39/mo monthly, Premium CMS)",
+      },
+      {
+        dimension: "Learning curve",
+        shipsprint: "Zero CSS or box-model knowledge needed",
+        competitor: "Visual HTML/CSS box model with steeper learning curve",
+      },
+      {
+        dimension: "Apple Universal Links (AASA)",
+        shipsprint: "Not currently hosted on customer landing domains",
+        competitor: "Supported via Well-Known files on paid site plans",
+      },
+    ],
+    chooseShipSprint: [
+      "You want an iOS and Android app page live today without designing CSS grids or responsive breakpoints.",
+      "You want a custom domain plus release blog for $3.99/month instead of $25/month annual on Webflow Premium.",
+      "You want App Store legal pages (/privacy, /terms, /support) and cookieless tap tracking ready right away.",
+    ],
+    chooseCompetitor: [
+      "You want full HTML/CSS class-level design control and a large custom marketing CMS.",
+      "You specifically need Well-Known AASA files hosted on your primary landing domain today.",
+    ],
+    faqs: [
+      {
+        id: "webflow-overkill",
+        q: "When is Webflow overkill for a mobile app?",
+        a: "If you just need store badges, iPhone screenshots, an email waitlist plus App Review privacy links, spending days inside Webflow's visual CSS editor and paying $15–$25/month annual slows down your actual app release.",
+      },
+      {
+        id: "webflow-aasa",
+        q: "Does Webflow support AASA Universal Links better than ShipSprint?",
+        a: "Yes. Webflow lets paid site plans host Well-Known apple-app-site-association files directly, whereas ShipSprint focuses purely on landing pages, store badges, tap analytics plus privacy/support hosting today.",
+      },
+      {
+        id: "webflow-switch",
+        q: "Can I launch on ShipSprint first and move later if my startup grows?",
+        a: "Yes. Every ShipSprint domain uses standard DNS CNAME/A records, and your subscriber list can be exported as CSV from the dashboard anytime.",
+      },
+    ],
+    relatedLinks: [
+      { label: "ShipSprint vs Framer", href: "/compare/shipsprint-vs-framer" },
+      { label: "Framer Alternative for Apps", href: "/alternatives/framer-alternative-for-apps" },
+      { label: "Universal Links (AASA) Guide", href: "/blog/universal-links-app-landing-page" },
+      { label: "See ShipSprint Pricing", href: "/pricing" },
+    ],
+  },
 };

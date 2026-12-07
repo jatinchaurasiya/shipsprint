@@ -1,6 +1,9 @@
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 import { NextResponse, type NextRequest } from "next/server";
+import { ALTERNATIVE_PAGES } from "@/lib/alternative-pages";
+import { BEST_PAGES } from "@/lib/best-pages";
 import { BLOG_POSTS } from "@/lib/blog-posts";
+import { COMPARE_PAGES } from "@/lib/compare-pages";
 import { classifyHost } from "@/lib/host";
 import { requestHost } from "@/lib/sitemap";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -36,10 +39,15 @@ function buildPlatformLlmsTxt(baseUrl: string): string {
     ...BLOG_POSTS.map(
       (post) => `- [${post.h1}](${baseUrl}${post.path}): ${post.metaDescription}`
     ),
-    `- [ShipSprint vs Carrd](${baseUrl}/compare/shipsprint-vs-carrd): Comparison for mobile app landing pages`,
-    `- [ShipSprint vs Framer](${baseUrl}/compare/shipsprint-vs-framer): Speed, cost, and app-specific layout comparison`,
-    `- [ShipSprint vs AppLaunchFlow](${baseUrl}/compare/shipsprint-vs-applaunchflow): Pricing and feature comparison`,
-    `- [ShipSprint vs Superapp](${baseUrl}/compare/shipsprint-vs-superapp): Pricing and feature comparison`,
+    ...Object.values(BEST_PAGES).map(
+      (page) => `- [${page.h1}](${baseUrl}${page.path}): ${page.metaDescription}`
+    ),
+    ...Object.values(COMPARE_PAGES).map(
+      (page) => `- [${page.h1}](${baseUrl}${page.path}): ${page.metaDescription}`
+    ),
+    ...Object.values(ALTERNATIVE_PAGES).map(
+      (page) => `- [${page.h1}](${baseUrl}${page.path}): ${page.metaDescription}`
+    ),
     "",
     "## Legal & Contact",
     `- [Imprint](${baseUrl}/imprint): Operator identity, contact details, and DMCA procedure`,

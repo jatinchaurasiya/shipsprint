@@ -86,7 +86,13 @@ function normalizePath(pathname: string): string {
 export function isMarketingPath(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
   const normalized = normalizePath(pathname);
-  return MARKETING_PATHS.has(normalized) || normalized.startsWith("/blog/");
+  return (
+    MARKETING_PATHS.has(normalized) ||
+    normalized.startsWith("/blog/") ||
+    normalized.startsWith("/compare/") ||
+    normalized.startsWith("/alternatives/") ||
+    normalized.startsWith("/best/")
+  );
 }
 
 /**

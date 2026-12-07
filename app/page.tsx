@@ -380,7 +380,7 @@ export default async function HomePage() {
               <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-5 md:order-1 dark:border-zinc-800 dark:bg-zinc-950" aria-hidden="true">
                 <div className="flex items-center justify-between">
                   <p className="text-[11px] font-semibold tracking-widest text-[#505050] uppercase dark:text-zinc-500">Launch Readiness</p>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                     <Check className="h-3 w-3" aria-hidden="true" />
                     <span>Ready</span>
                   </span>

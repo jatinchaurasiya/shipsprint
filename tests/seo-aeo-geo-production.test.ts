@@ -496,4 +496,93 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     expect(read("scripts/ping-indexnow.mjs")).toContain(INDEXNOW_KEY);
     expect(read(".github/workflows/deploy.yml")).toContain("ping-indexnow.mjs");
   });
+
+  it("Commercial compare, alternatives, and best roundup routes are wired cleanly and pass SlopMonster", async () => {
+    const { COMPARE_PAGES } = await import("@/lib/compare-pages");
+    const { ALTERNATIVE_PAGES } = await import("@/lib/alternative-pages");
+    const { BEST_PAGES } = await import("@/lib/best-pages");
+    const { isMarketingPath } = await import("@/lib/consent");
+    const { resolveSitemapEntries } = await import("@/lib/sitemap");
+    const { GET: getLlms } = await import("@/app/llms.txt/route");
+    const { buildItemListEntityGraph } = await import("@/components/seo/json-ld");
+
+    const caddySrc = read("infra/Caddyfile");
+    expect(caddySrc).toContain("/alternatives/*");
+    expect(caddySrc).toContain("/best/*");
+
+    const homeSrc = read("app/page.tsx");
+    expect(homeSrc).toContain("text-emerald-700");
+
+    const sitemapEntries = await resolveSitemapEntries("shipsprint.site");
+    const sitemapUrls = new Set(sitemapEntries.map((e) => e.url));
+    const llmsRes = await getLlms(
+      new Request("https://shipsprint.site/llms.txt", {
+        headers: { host: "shipsprint.site" },
+      }) as any
+    );
+    const llmsBody = await llmsRes.text();
+
+    const compareAndAlt = [
+      ...Object.values(COMPARE_PAGES),
+      ...Object.values(ALTERNATIVE_PAGES),
+    ];
+    expect(Object.keys(COMPARE_PAGES).length).toBe(7);
+    expect(Object.keys(ALTERNATIVE_PAGES).length).toBe(4);
+    expect(Object.keys(BEST_PAGES).length).toBe(2);
+
+    for (const page of compareAndAlt) {
+      expect(isMarketingPath(page.path)).toBe(true);
+      expect(sitemapUrls.has(`https://shipsprint.site${page.path}`), page.path).toBe(true);
+      expect(llmsBody, page.path).toContain(`https://shipsprint.site${page.path}`);
+      expect(page.titleTag.length, `${page.slug} title <= 60`).toBeLessThanOrEqual(60);
+      expect(page.metaDescription.length, `${page.slug} desc >= 120`).toBeGreaterThanOrEqual(120);
+      expect(page.metaDescription.length, `${page.slug} desc <= 155`).toBeLessThanOrEqual(155);
+
+      const chunks = [
+        page.h1,
+        page.lead,
+        page.verdictTitle,
+        page.verdictBody,
+        ...page.rows.map((r) => `${r.dimension} ${r.shipsprint} ${r.competitor}`),
+        ...page.chooseShipSprint,
+        ...page.chooseCompetitor,
+        ...page.faqs.map((f) => `${f.q} ${f.a}`),
+      ];
+      for (const chunk of chunks) {
+        const audit = auditCopy(chunk, { allowProof: true });
+        expect(audit.isClean, `Page ${page.slug} slop: ${JSON.stringify(audit.hits)}`).toBe(true);
+      }
+    }
+
+    for (const best of Object.values(BEST_PAGES)) {
+      expect(isMarketingPath(best.path)).toBe(true);
+      expect(sitemapUrls.has(`https://shipsprint.site${best.path}`), best.path).toBe(true);
+      expect(llmsBody, best.path).toContain(`https://shipsprint.site${best.path}`);
+      expect(best.titleTag.length, `${best.slug} title <= 60`).toBeLessThanOrEqual(60);
+      expect(best.metaDescription.length, `${best.slug} desc >= 120`).toBeGreaterThanOrEqual(120);
+      expect(best.metaDescription.length, `${best.slug} desc <= 155`).toBeLessThanOrEqual(155);
+
+      const chunks = [
+        best.h1,
+        best.lead,
+        best.disclosureNote,
+        best.quickPickHeading,
+        best.quickPickBody,
+        ...best.items.flatMap((it) => [it.name, it.bestFor, it.summary, ...it.pros, it.tradeOff]),
+        ...best.faqs.map((f) => `${f.q} ${f.a}`),
+      ];
+      for (const chunk of chunks) {
+        const audit = auditCopy(chunk, { allowProof: true });
+        expect(audit.isClean, `Best ${best.slug} slop: ${JSON.stringify(audit.hits)}`).toBe(true);
+      }
+
+      const listGraph = buildItemListEntityGraph({
+        items: [{ name: "Home", url: "https://shipsprint.site/" }],
+        listName: best.h1,
+        listUrl: `https://shipsprint.site${best.path}`,
+        listItems: best.items.map((it) => ({ name: it.name, description: it.summary })),
+      });
+      expect(JSON.stringify(listGraph)).toContain('"@type":"ItemList"');
+    }
+  });
 });

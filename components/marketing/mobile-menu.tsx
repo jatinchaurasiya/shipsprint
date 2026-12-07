@@ -12,6 +12,7 @@ const MOBILE_NAV_LINKS = [
   { label: "Pricing", href: "/pricing" },
   { label: "FAQ", href: "/faq" },
   { label: "Blog", href: "/blog" },
+  { label: "Best builders", href: "/best/app-landing-page-builders" },
   { label: "Indie devs", href: "/for/indie-makers" },
   { label: "Privacy generator", href: "/tools/privacy-policy-generator" },
   { label: "About", href: "/about" },

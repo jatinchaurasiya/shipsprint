@@ -139,6 +139,18 @@ export function SiteFooter() {
               <Link href="/compare/shipsprint-vs-carrd" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
                 vs Carrd
               </Link>
+              <Link href="/compare/shipsprint-vs-webflow" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
+                vs Webflow
+              </Link>
+              <Link href="/alternatives/carrd-alternative-for-apps" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
+                Carrd Alternative
+              </Link>
+              <Link href="/best/app-landing-page-builders" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
+                Best Builders
+              </Link>
+              <Link href="/best/free-app-landing-page-builders" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
+                Free Builders
+              </Link>
               <Link href="/terms" className="whitespace-nowrap transition-colors hover:text-white active:text-white">
                 Terms
               </Link>

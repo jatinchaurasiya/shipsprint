@@ -1,6 +1,9 @@
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 import type { MetadataRoute } from "next";
+import { ALTERNATIVE_PAGES } from "@/lib/alternative-pages";
+import { BEST_PAGES } from "@/lib/best-pages";
 import { BLOG_POSTS } from "@/lib/blog-posts";
+import { COMPARE_PAGES } from "@/lib/compare-pages";
 import { classifyHost } from "@/lib/host";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolvePublicSite } from "@/lib/site-lookup";
@@ -324,30 +327,24 @@ export async function resolveSitemapEntries(
       changeFrequency: "weekly",
       priority: 0.8,
     },
-    {
-      url: `${baseUrl}/compare/shipsprint-vs-carrd`,
+    ...Object.values(COMPARE_PAGES).map((page) => ({
+      url: `${baseUrl}${page.path}`,
       lastModified: staticLastMod,
-      changeFrequency: "weekly",
+      changeFrequency: "weekly" as const,
       priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/compare/shipsprint-vs-framer`,
+    })),
+    ...Object.values(ALTERNATIVE_PAGES).map((page) => ({
+      url: `${baseUrl}${page.path}`,
       lastModified: staticLastMod,
-      changeFrequency: "weekly",
-      priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/compare/shipsprint-vs-applaunchflow`,
+      changeFrequency: "weekly" as const,
+      priority: 0.8,
+    })),
+    ...Object.values(BEST_PAGES).map((page) => ({
+      url: `${baseUrl}${page.path}`,
       lastModified: staticLastMod,
-      changeFrequency: "weekly",
-      priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/compare/shipsprint-vs-superapp`,
-      lastModified: staticLastMod,
-      changeFrequency: "weekly",
-      priority: 0.7,
-    },
+      changeFrequency: "weekly" as const,
+      priority: 0.8,
+    })),
     {
       url: `${baseUrl}/about`,
       lastModified: staticLastMod,

@@ -152,6 +152,47 @@ export function buildArticleEntityGraph(options: {
   };
 }
 
+export function buildItemListEntityGraph(options: {
+  items: BreadcrumbItem[];
+  listName: string;
+  listUrl: string;
+  listItems: Array<{ name: string; description: string; url?: string }>;
+}): Record<string, unknown> {
+  const baseUrl = `${LEGAL_ENTITY.website}/`;
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      buildOrganizationNode(),
+      {
+        "@type": "WebSite",
+        "@id": `${baseUrl}#website`,
+        url: baseUrl,
+        name: LEGAL_ENTITY.brand,
+        description: PLATFORM_ENTITY_DESCRIPTION,
+        publisher: {
+          "@id": `${baseUrl}#organization`,
+        },
+      },
+      buildBreadcrumbNode(options.items),
+      {
+        "@type": "ItemList",
+        "@id": `${options.listUrl}#itemlist`,
+        name: options.listName,
+        url: options.listUrl,
+        numberOfItems: options.listItems.length,
+        itemListElement: options.listItems.map((entry, idx) => ({
+          "@type": "ListItem",
+          position: idx + 1,
+          name: entry.name,
+          description: entry.description,
+          ...(entry.url ? { url: entry.url } : {}),
+        })),
+      },
+    ],
+  };
+}
+
 export function buildSoftwareNode(offers: Record<string, unknown>[]): Record<string, unknown> {
   const baseUrl = `${LEGAL_ENTITY.website}/`;
 
