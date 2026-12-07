@@ -8,12 +8,14 @@ import { generatePrivacyPolicy } from "@/lib/legal-pages";
 export function PrivacyPolicyGeneratorTool() {
   const [appName, setAppName] = useState("FocusFlow");
   const [contactEmail, setContactEmail] = useState("support@focusflow.app");
+  const [supportUrl, setSupportUrl] = useState("");
   const [platform, setPlatform] = useState<"both" | "ios" | "android">("both");
   const [collectAccount, setCollectAccount] = useState(true);
   const [collectAnalytics, setCollectAnalytics] = useState(true);
   const [pushNotifications, setPushNotifications] = useState(true);
   const [mediaAccess, setMediaAccess] = useState(false);
   const [inAppPurchases, setInAppPurchases] = useState(true);
+  const [gdprCompliant, setGdprCompliant] = useState(true);
   const [copied, setCopied] = useState(false);
 
   const policyMarkdown = useMemo(
@@ -28,17 +30,21 @@ export function PrivacyPolicyGeneratorTool() {
           pushNotifications,
           mediaAccess,
           inAppPurchases,
+          gdprCompliant,
+          supportUrl,
         }
       ),
     [
       appName,
       contactEmail,
+      supportUrl,
       platform,
       collectAccount,
       collectAnalytics,
       pushNotifications,
       mediaAccess,
       inAppPurchases,
+      gdprCompliant,
     ]
   );
 
@@ -67,6 +73,12 @@ export function PrivacyPolicyGeneratorTool() {
   };
 
   const toggles = [
+    {
+      id: "gdpr-compliant",
+      label: "GDPR & UK GDPR privacy rights section (legal bases, access & erasure)",
+      checked: gdprCompliant,
+      set: setGdprCompliant,
+    },
     {
       id: "collect-account",
       label: "Account login / email signup (includes Guideline 5.1.1(v) deletion notice)",
@@ -132,6 +144,20 @@ export function PrivacyPolicyGeneratorTool() {
               value={contactEmail}
               onChange={(e) => setContactEmail(e.target.value)}
               placeholder="support@yourapp.com"
+              className="mt-1.5 h-11 w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm text-[#131313] focus:border-blue-600 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="pp-support-url" className="block text-xs font-semibold text-[#262424] dark:text-zinc-200">
+              App Support URL <span className="font-normal text-[#505050] dark:text-zinc-400">(optional — e.g. for App Store Connect)</span>
+            </label>
+            <input
+              id="pp-support-url"
+              type="url"
+              value={supportUrl}
+              onChange={(e) => setSupportUrl(e.target.value)}
+              placeholder="https://yourapp.shipsprint.site/support"
               className="mt-1.5 h-11 w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm text-[#131313] focus:border-blue-600 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
             />
           </div>
@@ -227,17 +253,18 @@ export function PrivacyPolicyGeneratorTool() {
 
         <div className="mt-6 flex flex-col justify-between gap-4 rounded-2xl bg-[#131313] p-5 text-white sm:flex-row sm:items-center">
           <div>
-            <p className="text-sm font-semibold">Need a live URL for App Store Connect?</p>
+            <p className="text-sm font-semibold">Need a live App Support URL &amp; /privacy page today?</p>
             <p className="mt-1 text-xs text-zinc-300">
-              Publish your app page on ShipSprint and get hosted /privacy, /terms,
-              and /support URLs automatically.
+              Publish free forever on yourapp.shipsprint.site and get your App
+              Support URL (/support), Marketing URL (/), and GDPR Privacy Policy
+              (/privacy) hosted together for Apple and Google Play.
             </p>
           </div>
           <Link
             href="/signup"
             className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#131313] transition-colors hover:bg-zinc-100"
           >
-            <span>Host free on ShipSprint</span>
+            <span>Get free hosted URLs</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>

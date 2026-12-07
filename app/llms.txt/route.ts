@@ -28,7 +28,7 @@ function buildPlatformLlmsTxt(baseUrl: string): string {
     `- [FAQ](${baseUrl}/faq): Detailed answers on pricing, single flagship layout customization, store links, privacy URLs, and domains`,
     `- [Examples & Flagship Layout](${baseUrl}/examples): Anatomy of the single flagship ShipSprint layout`,
     `- [About](${baseUrl}/about): Operator identity (${LEGAL_ENTITY.operatorName}, ${LEGAL_ENTITY.tradingName}) and entity disambiguation`,
-    `- [App Privacy Policy Generator](${baseUrl}/tools/privacy-policy-generator): Free privacy policy generator for iOS and Android submissions`,
+    `- [GDPR App Privacy Policy Generator & App Support URL](${baseUrl}/tools/privacy-policy-generator): Free GDPR-ready privacy policy generator plus free hosted App Support URL (/support) and /privacy workflow for iOS and Android submissions`,
     "",
     "## Platform & Comparison Pages",
     ...Object.values(USE_CASE_PAGES).map(

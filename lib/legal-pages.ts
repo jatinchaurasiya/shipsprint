@@ -8,6 +8,22 @@ export interface PrivacyPolicyOptions {
   pushNotifications?: boolean;
   mediaAccess?: boolean;
   inAppPurchases?: boolean;
+  gdprCompliant?: boolean;
+  supportUrl?: string;
+}
+
+function sanitizeHttpUrl(raw?: string): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export function generatePrivacyPolicy(
@@ -22,8 +38,11 @@ export function generatePrivacyPolicy(
     pushNotifications = true,
     mediaAccess = true,
     inAppPurchases = true,
+    gdprCompliant = true,
+    supportUrl,
   } = options;
 
+  const cleanSupportUrl = sanitizeHttpUrl(supportUrl);
   const date = new Date().toISOString().split("T")[0];
   const storeText =
     platform === "ios"
@@ -40,12 +59,12 @@ export function generatePrivacyPolicy(
   }
   if (collectAnalytics) {
     infoBullets.push(
-      `- **Usage & Diagnostics Data:** In accordance with ${storeText} guidelines, we collect anonymized telemetry data (such as app launch times, crash logs, and session durations) to identify bugs and optimize performance.`
+      `- **Usage & Diagnostics Data:** In accordance with ${storeText} guidelines, we collect anonymized telemetry data (such as app launch times, crash logs, and session durations) to identify bugs and fix performance issues.`
     );
   }
   if (pushNotifications) {
     infoBullets.push(
-      "- **Device Information:** Device model, operating system version, and unique device identifiers necessary for push notifications."
+      "- **Device Information:** Device model, operating system version, and device tokens needed to deliver push notifications."
     );
   }
   if (infoBullets.length === 0) {
@@ -57,7 +76,7 @@ export function generatePrivacyPolicy(
   const permissionBullets: string[] = [];
   if (pushNotifications) {
     permissionBullets.push(
-      "- **Notifications:** To deliver transactional updates and service alerts. You can opt out at any time in device settings."
+      "- **Notifications:** To deliver transactional updates and service alerts. You can turn off notifications at any time in device settings."
     );
   }
   if (mediaAccess) {
@@ -88,53 +107,69 @@ export function generatePrivacyPolicy(
             ? "Apple App Store Review Guideline 5.1.1(v)"
             : "Apple App Store Review Guideline 5.1.1(v) and Google Play policy"
       }:
-- You have the absolute right to request the deletion of your account and all associated personal data at any time.
-- To initiate account deletion, visit our in-app settings or email our data protection team directly at [${contactEmail}](mailto:${contactEmail}). All data will be purged within 30 days of request receipt.`
-    : `Because ${appName} does not require user accounts, you can clear local app data directly by deleting the application from your device. For any privacy questions, email [${contactEmail}](mailto:${contactEmail}).`;
+- You have the right to request the deletion of your account and all associated personal data at any time.
+- To initiate account deletion, open the in-app account settings${cleanSupportUrl ? `, visit our support page at [${cleanSupportUrl}](${cleanSupportUrl}),` : ""} or email [${contactEmail}](mailto:${contactEmail}). Verified deletion requests are completed within 30 days.`
+    : `Because ${appName} does not require user accounts, you can clear local app data directly by deleting the application from your device.${cleanSupportUrl ? ` For support, visit [${cleanSupportUrl}](${cleanSupportUrl}) or email` : " For any privacy questions, email"} [${contactEmail}](mailto:${contactEmail}).`;
+
+  let sectionNum = 0;
+  const heading = (title: string) => `### ${++sectionNum}. ${title}`;
+
+  const sections: string[] = [
+    `${heading("Information We Collect")}
+
+We only collect information needed to run and maintain ${appName}:
+
+${infoBullets.join("\n")}`,
+  ];
+
+  if (permissionBullets.length > 0) {
+    sections.push(`${heading("Device Permissions")}
+
+Depending on how you use ${appName}, the app may request access to:
+${permissionBullets.join("\n")}`);
+  }
+
+  sections.push(`${heading("Third-Party Service Providers")}
+
+We may rely on trusted service providers to operate core app features:
+${providerBullets.join("\n")}
+
+These providers access data only to perform tasks on our behalf and may not sell or repurpose it.`);
+
+  sections.push(`${heading("Data Retention & Account Deletion")}
+
+${deletionSection}`);
+
+  if (gdprCompliant) {
+    sections.push(`${heading("GDPR & Regional Privacy Rights (EEA / UK)")}
+
+If you live in the European Economic Area (EEA) or the United Kingdom, we process personal data only under valid legal bases:
+- **Contract performance:** Delivering the app features, account access, or subscriptions you request.
+- **Consent:** Optional features such as push notifications or media access, which you may revoke at any time in device settings.
+- **Legitimate interests:** Keeping ${appName} secure, preventing abuse, and fixing crash reports.
+
+Under GDPR and UK GDPR, you can request access to, correction of, export (portability) of, restriction of, or erasure of your personal data by emailing [${contactEmail}](mailto:${contactEmail}). We respond to verified requests within 30 days.`);
+  }
+
+  sections.push(`${heading("Children's Privacy")}
+
+${appName} does not knowingly collect personally identifiable information from children under the age of 13 (or the minimum digital consent age in your jurisdiction). If you believe a child has submitted personal data, contact us so we can remove it.`);
+
+  sections.push(`${heading("Contact Us")}
+
+If you have questions about this Privacy Policy or your data rights, contact us at:  
+- **Email:** [${contactEmail}](mailto:${contactEmail})${cleanSupportUrl ? `\n- **App Support URL:** [${cleanSupportUrl}](${cleanSupportUrl})` : ""}`);
 
   return `# Privacy Policy for ${appName}
 
 **Effective Date:** ${date}  
 **Last Updated:** ${date}
 
-Thank you for choosing **${appName}**. We are committed to protecting your personal information and your right to privacy. This Privacy Policy describes how we collect, use, and protect your information when you download and use our mobile application and related services.
+This Privacy Policy explains how **${appName}** collects and protects information when you download or use our mobile application and related support pages.
 
 ---
 
-### 1. Information We Collect
-
-We only collect information necessary to provide and improve the ${appName} experience:
-
-${infoBullets.join("\n")}
-
-${
-  permissionBullets.length > 0
-    ? `### 2. Device Permissions
-
-Depending on your use of ${appName}, the app may request access to:
-${permissionBullets.join("\n")}
-
-`
-    : ""
-}### ${permissionBullets.length > 0 ? "3" : "2"}. Third-Party Service Providers
-
-We may employ third-party companies and individuals to facilitate our service:
-${providerBullets.join("\n")}
-
-These third parties have access to your personal information only to perform specific tasks on our behalf and are obligated not to disclose or use it for any other purpose.
-
-### ${permissionBullets.length > 0 ? "4" : "3"}. Data Retention & Account Deletion
-
-${deletionSection}
-
-### ${permissionBullets.length > 0 ? "5" : "4"}. Children's Privacy
-
-${appName} does not knowingly collect personally identifiable information from children under the age of 13. If you believe your child has provided us with personal information, please contact us immediately.
-
-### ${permissionBullets.length > 0 ? "6" : "5"}. Contact Us
-
-If you have questions or suggestions about our Privacy Policy, please contact us at:  
-📧 **[${contactEmail}](mailto:${contactEmail})**
+${sections.join("\n\n")}
 `;
 }
 

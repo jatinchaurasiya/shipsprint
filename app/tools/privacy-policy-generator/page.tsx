@@ -13,24 +13,39 @@ import { buildMarketingMetadata } from "@/lib/seo-metadata";
 export const revalidate = 300;
 
 export const metadata: Metadata = buildMarketingMetadata({
-  title: "Free App Privacy Policy Generator (iOS & Android)",
+  title: "Free GDPR App Privacy Policy Generator + App Support URL",
   description:
-    "Generate an Apple App Store and Google Play compliant privacy policy for your mobile app in seconds. Free, no signup required, Markdown export ready.",
+    "Generate a GDPR-ready iOS and Android privacy policy for free, plus host your App Support URL and /privacy page for Apple and Google Play.",
   path: "/tools/privacy-policy-generator",
 });
 
+const STORE_REQUIREMENT_CARDS = [
+  {
+    label: "1 · GDPR-Ready Privacy Policy",
+    body: "Generates Article 6 legal bases, EU/UK user rights, Google Play Data Safety alignment, and Apple Guideline 5.1.1(v) account-deletion text.",
+  },
+  {
+    label: "2 · App Support URL & Marketing URL",
+    body: "App Store Connect rejects builds without a live Support URL. Publish your app page on yourapp.shipsprint.site free forever for hosted /support, /privacy, and /terms routes.",
+  },
+];
+
 const TOOL_FAQS = [
   {
-    q: "Do Apple and Google require a privacy policy URL for mobile apps?",
-    a: "Yes. Both Apple App Store Connect and Google Play Console require an active, publicly accessible privacy policy URL before submitting an app or update, even when your app collects minimal diagnostics.",
+    q: "Do Apple and Google require both a Privacy Policy URL and an App Support URL?",
+    a: "Yes. Apple App Store Connect requires a public Privacy Policy URL and a working App Support URL before review (plus a Marketing URL if you want users to discover your app site). Google Play requires an active Privacy Policy URL alongside your Data Safety form.",
+  },
+  {
+    q: "Is this privacy policy generator GDPR-ready?",
+    a: "Yes. Keep the GDPR option enabled to include EEA and UK legal bases for processing, consent withdrawal notices, plus user rights to view, export, or delete personal data.",
   },
   {
     q: "What does Apple Guideline 5.1.1(v) require for account deletion?",
     a: "If your app lets users create an account, Apple requires both an in-app account deletion option and clear instructions in your privacy policy explaining how users can request permanent deletion of their personal data.",
   },
   {
-    q: "Where can I host this privacy policy URL for free?",
-    a: "You can export the generated Markdown file here for your own repo, or publish a ShipSprint app landing page free forever on yourapp.shipsprint.site with built-in /privacy, /terms, and /support pages.",
+    q: "Where can I host my App Support URL and Privacy Policy URL for free?",
+    a: "You can export the generated Markdown file here for your own repo, or publish a ShipSprint app landing page free forever on yourapp.shipsprint.site with built-in /support, /privacy, and /terms URLs.",
   },
 ];
 
@@ -58,25 +73,46 @@ export default function PrivacyPolicyGeneratorPage() {
       <main id="main" className="mx-auto w-full max-w-6xl px-4 pt-12 pb-20 sm:px-6 md:pt-16 lg:px-8">
         <div className="max-w-3xl">
           <p className="inline-flex rounded-full border border-zinc-200 bg-[#f7f7f7] px-3 py-1 text-[11px] font-semibold tracking-widest whitespace-nowrap text-[#505050] uppercase dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
-            Free Developer Tool
+            App Support URL + GDPR-Ready Privacy Policy
           </p>
           <h1 className="mt-4 font-display text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-            App Privacy Policy Generator
+            Free App Privacy Policy Generator &amp; App Support URL
           </h1>
-          <p className="mt-4 max-w-[62ch] text-base leading-relaxed text-[#505050] sm:text-lg dark:text-zinc-300">
-            Generate a clean privacy policy tailored for Apple App Store Connect
-            and Google Play Console submissions. No login required — customize
-            your disclosures below and copy or download the Markdown.
+          <p className="mt-4 max-w-[64ch] text-base leading-relaxed text-[#505050] sm:text-lg dark:text-zinc-300">
+            Generate a GDPR-ready privacy policy for Apple App Store Connect
+            and Google Play Data Safety in seconds—zero signup required. Need a
+            live <strong>App Support URL</strong>, <strong>Marketing URL</strong>,
+            and hosted <strong>/privacy</strong> link too? ShipSprint hosts all
+            three free on{" "}
+            <code className="rounded bg-[#f7f7f7] px-1.5 py-0.5 text-sm font-medium text-[#131313] dark:bg-zinc-900 dark:text-zinc-100">
+              yourapp.shipsprint.site
+            </code>
+            .
           </p>
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {STORE_REQUIREMENT_CARDS.map((card) => (
+              <div
+                key={card.label}
+                className="rounded-2xl border border-zinc-200 bg-[#f7f7f7] p-4 dark:border-zinc-800 dark:bg-zinc-900/40"
+              >
+                <p className="text-xs font-semibold text-[#131313] dark:text-zinc-100">
+                  {card.label}
+                </p>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#505050] dark:text-zinc-300">
+                  {card.body}
+                </p>
+              </div>
+            ))}
+          </div>
         </div>
 
         <PrivacyPolicyGeneratorTool />
 
         <section className="mt-16 border-t border-zinc-200 pt-12 dark:border-zinc-800">
           <h2 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-            App Store &amp; Google Play privacy policy requirements
+            App Support URL, GDPR &amp; Play Data Safety FAQs
           </h2>
-          <dl className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
+          <dl className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
             {TOOL_FAQS.map((faq) => (
               <div
                 key={faq.q}

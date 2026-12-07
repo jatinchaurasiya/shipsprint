@@ -359,15 +359,28 @@ describe("Root Production SEO / AEO / GEO Guards", () => {
     const legacyPolicy = generatePrivacyPolicy("MyApp", "a@b.com");
     expect(legacyPolicy).toContain("Apple App Store and Google Play");
     expect(legacyPolicy).toContain("Account Deletion");
+    expect(legacyPolicy).toContain("GDPR & Regional Privacy Rights");
 
     const iosNoAccountPolicy = generatePrivacyPolicy("MyApp", "a@b.com", {
       platform: "ios",
       collectAccount: false,
+      gdprCompliant: false,
+      supportUrl: "javascript:alert(1)",
     });
     expect(iosNoAccountPolicy).not.toContain("request the deletion of your account");
     expect(iosNoAccountPolicy).not.toContain("Google Play");
+    expect(iosNoAccountPolicy).not.toContain("GDPR & Regional Privacy Rights");
+    expect(iosNoAccountPolicy).not.toContain("javascript:alert(1)");
     expect(iosNoAccountPolicy).toContain("Apple App Store");
     expect(iosNoAccountPolicy).toContain("does not require user accounts");
+
+    const gdprSupportPolicy = generatePrivacyPolicy("MyApp", "a@b.com", {
+      supportUrl: "https://myapp.shipsprint.site/support",
+    });
+    expect(gdprSupportPolicy).toContain("https://myapp.shipsprint.site/support");
+    expect(read("app/tools/privacy-policy-generator/page.tsx")).toContain(
+      "App Support URL + GDPR-Ready Privacy Policy"
+    );
   });
 
   it("Phase 4 performance: uses next/font/local latin preloads, inlineCss, and single-size hero LCP image without logo preloads", () => {
