@@ -26,6 +26,8 @@ interface PageRendererProps {
   page: SitePage;
   homeHref?: string;
   siteId?: string;
+  siteSlug?: string;
+  isPreview?: boolean;
   /** The owner's plan — controls the "Made with ShipSprint" badge (H3). */
   plan?: import("@/types/database").Plan | null;
 }
@@ -35,6 +37,8 @@ export function PageRenderer({
   page,
   homeHref = "/",
   siteId,
+  siteSlug,
+  isPreview = false,
   plan,
 }: PageRendererProps) {
   const brand = content?.brand || { name: "App" };
@@ -268,7 +272,7 @@ export function PageRenderer({
 
       {/* Made with ShipSprint badge — Free plan only (H3). */}
       {plan?.has_branding !== false && (
-        <MadeWithShipSprintBadge isPreview={false} />
+        <MadeWithShipSprintBadge isPreview={isPreview} siteSlug={siteSlug} />
       )}
     </div>
   );

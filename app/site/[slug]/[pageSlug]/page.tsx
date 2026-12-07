@@ -242,6 +242,8 @@ export default async function PublicSubpage({ params }: SubpageProps) {
         page={page}
         homeHref={homeHref}
         siteId={isPublished ? site.id : undefined}
+        siteSlug={site.slug}
+        isPreview={!isPublished}
         plan={ownerPlan}
       />
     </>

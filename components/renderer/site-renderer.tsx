@@ -149,7 +149,7 @@ export const SiteRenderer = React.memo(function SiteRenderer({
   isPreview = false,
   siteId,
   theme: _theme,
-  slug: _slug,
+  slug,
   viewport = "desktop",
   basePath,
 }: SiteRendererProps) {
@@ -1151,7 +1151,7 @@ export const SiteRenderer = React.memo(function SiteRenderer({
           has_branding = false and the badge is hidden. This is the real
           difference the "Remove ShipSprint branding" pricing row sells. */}
       {plan?.has_branding !== false && (
-        <MadeWithShipSprintBadge isPreview={isPreview} />
+        <MadeWithShipSprintBadge isPreview={isPreview} siteSlug={slug} />
       )}
     </div>
   );
