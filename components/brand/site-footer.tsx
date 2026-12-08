@@ -75,6 +75,30 @@ export function SiteFooter() {
                   }}
                 />
               </a>
+              <a
+                href="https://whatisnew.today/p/shipsprint?ref=badge"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block transition-transform hover:scale-105 active:scale-95"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="https://whatisnew.today/badge/shipsprint.svg?theme=dark"
+                  alt="ShipSprint on What’s New Today"
+                  width={172}
+                  height={40}
+                  loading="lazy"
+                  decoding="async"
+                  style={{
+                    display: "inline-block",
+                    border: 0,
+                    width: "100%",
+                    maxWidth: "172px",
+                    height: "auto",
+                    maxHeight: "40px",
+                  }}
+                />
+              </a>
             </div>
           </div>
           {/* Office / contact — real addresses from the imprint */}
